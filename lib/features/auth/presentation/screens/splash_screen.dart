@@ -81,7 +81,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                // App-icon tile: the white MassFood mark on a brand-red tile,
+                // App-icon tile: the white Merchant mark on a brand-red tile,
                 // gently breathing.
                 ScaleTransition(
                   scale: _scale,
