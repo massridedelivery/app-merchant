@@ -304,12 +304,19 @@ class _AuthPersonalInfoScreenState extends State<AuthPersonalInfoScreen> {
                                                   : const Color(0xFF94A3B8),
                                             ),
                                             const SizedBox(width: 12),
-                                            Text(
-                                              _selectedBirthDate ?? 'วว/ดด/ปปปป',
-                                              style: AppTypography.body2.copyWith(
-                                                color: _selectedBirthDate != null
-                                                    ? null
-                                                    : const Color(0xFF94A3B8),
+                                            Expanded(
+                                              // A date stays on one line, smaller if it must.
+                                              child: FittedBox(
+                                                fit: BoxFit.scaleDown,
+                                                alignment: Alignment.centerLeft,
+                                                child: Text(
+                                                  _selectedBirthDate ?? 'วว/ดด/ปปปป',
+                                                  style: AppTypography.body2.copyWith(
+                                                    color: _selectedBirthDate != null
+                                                        ? null
+                                                        : const Color(0xFF94A3B8),
+                                                  ),
+                                                ),
                                               ),
                                             ),
                                           ],
@@ -370,12 +377,19 @@ class _AuthPersonalInfoScreenState extends State<AuthPersonalInfoScreen> {
                                                   : const Color(0xFF94A3B8),
                                             ),
                                             const SizedBox(width: 12),
-                                            Text(
-                                              _selectedExpiryDate ?? 'วว/ดด/ปปปป',
-                                              style: AppTypography.body2.copyWith(
-                                                color: _selectedExpiryDate != null
-                                                    ? null
-                                                    : const Color(0xFF94A3B8),
+                                            Expanded(
+                                              // A date stays on one line, smaller if it must.
+                                              child: FittedBox(
+                                                fit: BoxFit.scaleDown,
+                                                alignment: Alignment.centerLeft,
+                                                child: Text(
+                                                  _selectedExpiryDate ?? 'วว/ดด/ปปปป',
+                                                  style: AppTypography.body2.copyWith(
+                                                    color: _selectedExpiryDate != null
+                                                        ? null
+                                                        : const Color(0xFF94A3B8),
+                                                  ),
+                                                ),
                                               ),
                                             ),
                                           ],

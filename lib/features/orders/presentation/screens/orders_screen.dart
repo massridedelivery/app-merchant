@@ -157,6 +157,8 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen>
   }
 
   Future<void> _reject(Order order) async {
+    // The new-order banner floats over the page's confirm button.
+    ScaffoldMessenger.of(context).clearSnackBars();
     final answer = await RejectOrderPage.show(
       context,
       order,
