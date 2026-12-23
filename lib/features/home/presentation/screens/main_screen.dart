@@ -43,10 +43,14 @@ class _MainScreenState extends ConsumerState<MainScreen> {
     super.initState();
     _socket = ref.read(socketServiceProvider);
     _socket.connect();
+    pendingOpen.addListener(_onPendingOpen);
   }
+
+  void _onPendingOpen() => setState(() {});
 
   @override
   void dispose() {
+    pendingOpen.removeListener(_onPendingOpen);
     _socket.disconnect();
     super.dispose();
   }
@@ -73,13 +77,16 @@ class _MainScreenState extends ConsumerState<MainScreen> {
     final contentBottomReserve =
         kFloatingNavReserve - (Platform.isAndroid ? 0 : bottomInset);
 
-    // A tapped new-order push routes to '/' and asks for the Orders tab; honour
-    // it once, after this frame, then clear so it doesn't fire again.
+    // A tapped push routes to '/' and asks for a tab; honour it once, after
+    // this frame, then clear so it doesn't fire again. Pages pushed on top of
+    // this one are not go_router's to close, so they are closed here.
     if (pendingTabIndex != null) {
       final target = pendingTabIndex!;
       pendingTabIndex = null;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) ref.read(navigationProvider.notifier).state = target;
+        if (!mounted) return;
+        Navigator.of(context).popUntil((route) => route.isFirst);
+        ref.read(navigationProvider.notifier).state = target;
       });
     }
 

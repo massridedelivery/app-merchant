@@ -6,13 +6,11 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../network/api_client.dart';
 
-/// Events the **restaurant** socket receives (SCRUM-53 §11, read from
-/// `internal/ws` on main@2ac3bec).
+/// Events the **restaurant** socket receives (backend
+/// `docs/confluence/websocket_integration.md`, v1.6.32).
 ///
-/// `order_accepted`, `order_rejected`, `order_picked_up` and admin-initiated
-/// `order_cancelled` go to the customer socket only — they are deliberately
-/// absent here. The gap means READY_FOR_PICKUP -> DELIVERED cannot be followed
-/// from the socket alone; reconcile with `GET /orders/pending`.
+/// `order_accepted` and `order_rejected` go to the customer socket only — the
+/// restaurant did those itself — so they are deliberately absent here.
 class SocketEventType {
   const SocketEventType._();
 
@@ -20,9 +18,26 @@ class SocketEventType {
   static const String newFoodOrder = 'new_food_order';
   static const String orderPreparing = 'order_preparing';
   static const String orderReady = 'order_ready';
+
+  /// A rider has the order. From a rider's own accept it carries no status: the
+  /// order stays where it is, often still being cooked.
   static const String driverAssigned = 'driver_assigned';
+
+  /// The rider is off the order before the pickup; another is being found.
+  static const String driverUnassigned = 'driver_unassigned';
+  static const String orderPickedUp = 'order_picked_up';
   static const String orderDelivered = 'order_delivered';
+
+  /// Over before delivery: `status` is CANCELLED, FAILED_DISPATCH, or
+  /// RESTAURANT_REJECTED when the restaurant did not answer in time.
   static const String orderCancelled = 'order_cancelled';
+  static const String deliveryFailed = 'delivery_failed';
+
+  /// The office sent a courier from outside the app. No later frame follows.
+  static const String externallyDispatched = 'externally_dispatched';
+
+  /// The office changed the status by hand; `status` is the new one.
+  static const String statusUpdated = 'status_updated';
 }
 
 /// Connects to `{host}/ws?token=...`.
@@ -205,6 +220,10 @@ class SocketService {
         'payment_method': 'grab_pay',
         'original_eta_min': 30,
         'placed_at': DateTime.now().toIso8601String(),
+        'accept_by': DateTime.now()
+            .add(const Duration(minutes: 10))
+            .toUtc()
+            .toIso8601String(),
         'items': [
           {
             'id': 'oi_mock_1',
@@ -223,8 +242,8 @@ class SocketService {
   }
 
   /// Emits one of the flat status frames (`order_accepted`, `order_ready`,
-  /// `driver_assigned`, …). [status] is omitted for `driver_assigned`, which
-  /// the guide defines without one.
+  /// `driver_assigned`, …). [status] is omitted for a rider's own accept, which
+  /// carries none.
   void simulateStatusEvent(
     String type,
     String orderId, {

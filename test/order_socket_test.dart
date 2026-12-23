@@ -154,7 +154,7 @@ void main() {
       expect(idsIn(state.ready), ['order-123']);
     });
 
-    test('driver_assigned carries no status and still moves to delivering', () {
+    test('driver_assigned carries no status, so the order stays put', () {
       notifier.handleSocketEvent({
         'type': 'driver_assigned',
         'order_id': 'order-123',
@@ -162,9 +162,10 @@ void main() {
       });
 
       final state = container.read(orderProvider);
-      expect(state.preparing, isEmpty);
-      expect(idsIn(state.delivering), ['order-123']);
-      expect(state.delivering.single.status, OrderStatus.driverAssigned);
+      expect(idsIn(state.preparing), ['order-123']);
+      expect(state.preparing.single.status, OrderStatus.placed);
+      expect(state.preparing.single.hasDriver, isTrue);
+      expect(state.delivering, isEmpty);
     });
 
     test('an order already with a driver can still reach history', () {
@@ -219,8 +220,8 @@ void main() {
     setUp(() => notifier.handleSocketEvent(newFoodOrder('order-123')));
 
     test('events the restaurant socket never receives are ignored', () {
-      // order_accepted / order_rejected / order_picked_up go to the customer
-      // socket only (SCRUM-53 §11) — and order_created never existed.
+      // order_accepted / order_rejected go to the customer socket only — and
+      // order_created never existed.
       for (final frame in <Map<String, dynamic>>[
         {
           'type': 'order_created',
@@ -230,11 +231,6 @@ void main() {
           'type': 'order_accepted',
           'order_id': 'order-123',
           'status': 'RESTAURANT_ACCEPTED',
-        },
-        {
-          'type': 'order_picked_up',
-          'order_id': 'order-123',
-          'status': 'DRIVER_PICKED_UP',
         },
       ]) {
         notifier.handleSocketEvent(frame);

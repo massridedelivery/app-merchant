@@ -100,7 +100,9 @@ class RestaurantProfile {
 
   factory RestaurantProfile.fromJson(Map<String, dynamic> json) {
     RestaurantStatus status;
-    final statusStr = json['status'] as String? ?? 'OPEN';
+    // The backend sends `is_open` only.
+    final statusStr = json['status'] as String? ??
+        (json['is_open'] == false ? 'PAUSED' : 'OPEN');
     if (statusStr == 'PAUSED') {
       status = RestaurantStatus.paused;
     } else if (statusStr == 'BUSY' || json['is_busy'] == true) {

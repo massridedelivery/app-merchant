@@ -411,7 +411,7 @@ class MockInterceptor extends Interceptor {
     if (path.contains('/restaurant/orders/pending')) {
       return _serve(options, handler, Response(
         requestOptions: options,
-        data: _mockPendingOrders(),
+        data: _withStatus(_mockPendingOrders(), options.uri),
         statusCode: 200,
       ));
     }
@@ -820,6 +820,20 @@ class MockInterceptor extends Interceptor {
     ];
   }
 
+  /// When the mock came up, so a deadline stays put across refreshes.
+  static final DateTime _started = DateTime.now();
+
+  /// `/orders/pending` returns only the statuses it is asked for.
+  static List<Map<String, dynamic>> _withStatus(
+    List<Map<String, dynamic>> orders,
+    Uri uri,
+  ) {
+    final wanted = uri.queryParameters['status']?.split(',');
+    return wanted == null
+        ? orders
+        : orders.where((o) => wanted.contains(o['status'])).toList();
+  }
+
   List<Map<String, dynamic>> _mockPendingOrders() {
     return [
       {
@@ -833,6 +847,7 @@ class MockInterceptor extends Interceptor {
         'payment_method': 'credit_card',
         'original_eta_min': 25,
         'placed_at': DateTime.now().subtract(const Duration(minutes: 3)).toIso8601String(),
+        'accept_by': _started.add(const Duration(minutes: 10)).toUtc().toIso8601String(),
         'items': [
           {
             'id': 'oi_1',
@@ -865,6 +880,14 @@ class MockInterceptor extends Interceptor {
         'payment_method': 'cash',
         'original_eta_min': 15,
         'placed_at': DateTime.now().subtract(const Duration(minutes: 10)).toIso8601String(),
+        // A rider can take the job while the food is still being made.
+        'driver_id': 'driver_1',
+        'driver_info': {
+          'full_name': 'สมชาย ใจดี',
+          'phone': '',
+          'vehicle_plate': '1กข 2345',
+          'rating': 4.9,
+        },
         'items': [
           {
             'id': 'oi_3',
@@ -909,11 +932,36 @@ class MockInterceptor extends Interceptor {
           },
         ],
       },
+      {
+        'id': 'order_fail_001',
+        'status': 'FAILED_DISPATCH',
+        'total_amount': 120.0,
+        'placed_at': DateTime.now().subtract(const Duration(hours: 3)).toIso8601String(),
+        'cancelled_by': 'system',
+        'cancel_reason': 'no_driver',
+        'items': [
+          {'id': 'oi_f1', 'name': 'ข้าวกะเพราไก่', 'quantity': 2, 'unit_price': 60.0, 'subtotal': 120.0},
+        ],
+      },
     ];
   }
 
   List<Map<String, dynamic>> _mockOrderHistory() {
     return [
+      {
+        'id': 'order_hist_003',
+        'status': 'CANCELLED',
+        'total_amount': 95.0,
+        'food_total': 80.0,
+        'delivery_fee': 15.0,
+        'placed_at': DateTime.now().subtract(const Duration(hours: 1)).toIso8601String(),
+        'cancelled_by': 'customer',
+        'cancel_reason': 'changed_mind',
+        'cancel_note': 'ขอโทษนะคะ เพื่อนซื้อมาให้แล้ว',
+        'items': [
+          {'id': 'oi_h3', 'name': 'ข้าวมันไก่', 'quantity': 1, 'unit_price': 80.0, 'subtotal': 80.0},
+        ],
+      },
       {
         'id': 'order_hist_001',
         'status': 'DELIVERED',

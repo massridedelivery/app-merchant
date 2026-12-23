@@ -11,19 +11,27 @@ class OrderRepository {
   /// handed to a driver (SCRUM-53 §4). No pagination exists server-side and
   /// prepaid orders awaiting payment are excluded, so everything returned is
   /// either paid or cash-on-delivery.
-  Future<List<Order>> fetchPending() async {
-    final statuses = [
-      ...OrderStatus.inKitchen,
-      OrderStatus.readyForPickup,
-      ...OrderStatus.withDriver,
-    ].join(',');
-    final response =
-        await _api.dio.get('/api/food/restaurant/orders/pending?status=$statuses');
+  Future<List<Order>> fetchPending() => _fetchByStatus([
+        ...OrderStatus.inKitchen,
+        OrderStatus.readyForPickup,
+        ...OrderStatus.withDriver,
+      ]);
+
+  /// The finished orders [fetchHistory] leaves out. Unpaged — every such order
+  /// the restaurant ever had — so read it when history is opened, not on a
+  /// timer.
+  Future<List<Order>> fetchUndelivered() =>
+      _fetchByStatus(OrderStatus.outsideHistory);
+
+  Future<List<Order>> _fetchByStatus(List<String> statuses) async {
+    final response = await _api.dio.get(
+        '/api/food/restaurant/orders/pending?status=${statuses.join(',')}');
     return _parseList(response.data);
   }
 
   /// `GET /restaurant/orders/history` (SCRUM-62) — paginated, terminal orders
-  /// only (COMPLETED / REJECTED / CANCELLED). Same order shape as pending.
+  /// only: DELIVERED, RESTAURANT_REJECTED and CANCELLED. The other endings are
+  /// in [fetchUndelivered]. Same order shape as pending.
   Future<({List<Order> orders, bool hasMore})> fetchHistory({
     int limit = 20,
     int offset = 0,
@@ -42,8 +50,15 @@ class OrderRepository {
   Future<void> accept(String id) =>
       _api.dio.post('/api/food/restaurant/orders/$id/accept');
 
-  Future<void> reject(String id) =>
-      _api.dio.post('/api/food/restaurant/orders/$id/reject');
+  /// [reason] is a `RejectReason` code; the customer reads [note] as written.
+  /// Both are optional, and with neither no body is sent.
+  Future<void> reject(String id, {String? reason, String? note}) =>
+      _api.dio.post(
+        '/api/food/restaurant/orders/$id/reject',
+        data: reason == null && note == null
+            ? null
+            : {'reason': ?reason, 'note': ?note},
+      );
 
   Future<void> markPreparing(String id) =>
       _api.dio.post('/api/food/restaurant/orders/$id/preparing');

@@ -1,4 +1,10 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:merchant_app/core/utils/clock_text.dart';
+import 'package:merchant_app/core/errors/app_failure.dart';
+import 'package:merchant_app/core/router/app_router_holder.dart';
 import 'package:merchant_app/core/widgets/mass_loading_m.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:merchant_app/core/theme/app_colors.dart';
@@ -8,7 +14,10 @@ import 'package:merchant_app/features/home/presentation/widgets/status_bottom_sh
 import 'package:merchant_app/features/restaurant/models/restaurant_profile.dart';
 import 'package:merchant_app/features/restaurant/providers/restaurant_provider.dart';
 import 'package:merchant_app/features/orders/models/order.dart';
+import 'package:merchant_app/features/orders/presentation/widgets/order_answer_bar.dart';
+import 'package:merchant_app/features/orders/presentation/widgets/order_notice_dialog.dart';
 import 'package:merchant_app/features/orders/presentation/widgets/order_ops_sheet.dart';
+import 'package:merchant_app/features/orders/presentation/widgets/reject_order_page.dart';
 import 'package:merchant_app/features/orders/providers/order_provider.dart';
 import 'package:merchant_app/core/assets/app_icons.dart';
 import 'package:merchant_app/core/widgets/app_icon.dart';
@@ -23,25 +32,169 @@ class OrdersScreen extends ConsumerStatefulWidget {
 
 class _OrdersScreenState extends ConsumerState<OrdersScreen>
     with SingleTickerProviderStateMixin {
+  static const _kitchenTab = 0;
+  static const _historyTab = 3;
+
   late TabController _tabController;
+  final _scrolls = List.generate(4, (_) => ScrollController());
+
+  /// The tab last acted on, to tell a real change from the controller's other
+  /// notifications.
+  int _tab = _kitchenTab;
+
+  /// The order a tapped push was about, until the merchant leaves its tab.
+  String? _selectedId;
+  final _selectedKey = GlobalKey();
+
+  bool _showingNotices = false;
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 4, vsync: this);
-    Future.microtask(() => ref.read(orderProvider.notifier).fetchOrders());
+    _tabController = TabController(length: 4, vsync: this)
+      ..addListener(_onTabChanged);
+    pendingOpen.addListener(_openPending);
+    Future.microtask(() {
+      if (!mounted) return;
+      ref.read(orderProvider.notifier).fetchOrders();
+      _openPending();
+    });
   }
 
   @override
   void dispose() {
+    pendingOpen.removeListener(_openPending);
     _tabController.dispose();
+    for (final scroll in _scrolls) {
+      scroll.dispose();
+    }
     super.dispose();
+  }
+
+  void _onTabChanged() {
+    final tab = _tabController.index;
+    if (tab == _tab) return;
+    setState(() {
+      _tab = tab;
+      _selectedId = null;
+    });
+    if (tab == _historyTab) {
+      unawaited(ref.read(orderProvider.notifier).openHistory());
+    }
+  }
+
+  /// Selects the order a tapped push was about.
+  Future<void> _openPending() async {
+    final target = pendingOrder;
+    if (target == null) return;
+    pendingOrder = null;
+
+    final tab = target.inHistory ? _historyTab : _kitchenTab;
+    setState(() {
+      _tab = tab;
+      _selectedId = target.id;
+    });
+    _tabController.animateTo(tab);
+
+    // The push may be the first this app hears of it.
+    final notifier = ref.read(orderProvider.notifier);
+    await Future.wait([
+      notifier.fetchOrders(silent: true),
+      if (target.inHistory) notifier.openHistory(),
+    ]);
+    await _revealSelected(tab);
+  }
+
+  /// Scrolls to the selected card. Cards differ in height and are built only
+  /// when near the screen, so it goes down a screen at a time until it exists.
+  Future<void> _revealSelected(int tab) async {
+    if (!mounted) return;
+    final orders = ref.read(orderProvider);
+    final list = tab == _historyTab ? orders.visibleHistory : orders.preparing;
+    if (!list.any((o) => o.id == _selectedId)) return;
+
+    final scroll = _scrolls[tab];
+    if (scroll.hasClients) scroll.jumpTo(0);
+    for (var i = 0; i <= list.length; i++) {
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
+      final card = _selectedKey.currentContext?.findRenderObject();
+      if (card != null) {
+        await scroll.position.ensureVisible(
+          card,
+          alignment: 0.1,
+          duration: const Duration(milliseconds: 200),
+        );
+        return;
+      }
+      if (!scroll.hasClients) continue;
+      final position = scroll.position;
+      scroll.jumpTo(math.min(
+        position.pixels + position.viewportDimension,
+        position.maxScrollExtent,
+      ));
+    }
+  }
+
+  /// Shows what the kitchen has to acknowledge, one at a time.
+  Future<void> _showNotices() async {
+    if (_showingNotices) return;
+    _showingNotices = true;
+    while (true) {
+      if (!mounted) return;
+      final notices = ref.read(orderProvider).notices;
+      if (notices.isEmpty) break;
+      // Closed by something else (a tapped push clears the pages above the
+      // tabs): it was not acknowledged, so it comes back.
+      final seen = await OrderNoticeDialog.show(context, notices.first);
+      if (seen) {
+        if (mounted) ref.read(orderProvider.notifier).dismissNotice();
+      } else {
+        await WidgetsBinding.instance.endOfFrame;
+      }
+    }
+    _showingNotices = false;
+  }
+
+  Future<void> _reject(Order order) async {
+    final answer = await RejectOrderPage.show(
+      context,
+      order,
+      canPause: ref.read(restaurantProfileProvider).valueOrNull?.status ==
+          RestaurantStatus.open,
+    );
+    if (answer == null || !mounted) return;
+    final refused = await runGuarded(
+      context,
+      () => ref.read(orderProvider.notifier).rejectOrder(
+            order.id,
+            reason: answer.reason.code,
+            note: answer.note,
+          ),
+    );
+    final pause = answer.pause;
+    if (!refused || pause == null || !mounted) return;
+    await runGuarded(
+      context,
+      () async {
+        try {
+          await ref.read(restaurantProfileProvider.notifier).pauseFor(pause);
+        } on AppFailure catch (e) {
+          throw AppFailure('ปฏิเสธออเดอร์แล้ว แต่พักร้านไม่สำเร็จ', e);
+        }
+      },
+      successMessage: 'พักร้านแล้ว เปิดรับเองอีกครั้งเวลา '
+          '${clockText(DateTime.now().add(pause))}',
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final orderState = ref.watch(orderProvider);
     final profileAsync = ref.watch(restaurantProfileProvider);
+    ref.listen(orderProvider.select((s) => s.notices), (_, notices) {
+      if (notices.isNotEmpty) _showNotices();
+    });
 
     final statusLabel = profileAsync.maybeWhen(
       data: (p) => _statusLabel(p.status),
@@ -120,7 +273,7 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen>
                         _buildOrderList(orderState.preparing, tab: 0),
                         _buildOrderList(orderState.ready, tab: 1),
                         _buildOrderList(orderState.delivering, tab: 2),
-                        _buildOrderList(orderState.history, tab: 3),
+                        _buildOrderList(orderState.visibleHistory, tab: 3),
                       ],
                     ),
             ),
@@ -250,7 +403,7 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen>
     return RefreshIndicator(
       color: AppColors.primary,
       onRefresh: () => isHistory
-          ? ref.read(orderProvider.notifier).fetchHistory()
+          ? ref.read(orderProvider.notifier).openHistory()
           : ref.read(orderProvider.notifier).fetchOrders(),
       child: NotificationListener<ScrollNotification>(
         onNotification: (n) {
@@ -262,6 +415,7 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen>
           return false;
         },
         child: ListView.builder(
+          controller: _scrolls[tab],
           padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 20),
           itemCount: orders.length + (hasMore ? 1 : 0),
           itemBuilder: (_, i) {
@@ -271,7 +425,13 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen>
                 child: Center(child: MassLoadingM(size: 40)),
               );
             }
-            return _buildOrderCard(orders[i]);
+            final order = orders[i];
+            return order.id == _selectedId
+                ? KeyedSubtree(
+                    key: _selectedKey,
+                    child: _buildOrderCard(order, selected: true),
+                  )
+                : _buildOrderCard(order);
           },
         ),
       ),
@@ -436,18 +596,21 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen>
     );
   }
 
-  Widget _buildOrderCard(Order order) {
+  Widget _buildOrderCard(Order order, {bool selected = false}) {
     final isPending = order.status == OrderStatus.placed;
     return Container(
+      key: selected ? const ValueKey('selected-order') : null,
       margin: const EdgeInsets.only(bottom: 16),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: isPending
-              ? AppColors.primary.withOpacity(0.5)
-              : const Color(0xFFE2E8F0),
-          width: isPending ? 2 : 1,
+          color: selected
+              ? AppColors.primary
+              : isPending
+                  ? AppColors.primary.withOpacity(0.5)
+                  : const Color(0xFFE2E8F0),
+          width: selected ? 3 : (isPending ? 2 : 1),
         ),
         boxShadow: [
           BoxShadow(
@@ -493,6 +656,7 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen>
             ),
           ),
           const Divider(height: 1, color: Color(0xFFF1F5F9)),
+          ..._buildNotes(order),
 
           // ─── Items ───────────────────────────────────────
           Padding(
@@ -628,6 +792,92 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen>
     );
   }
 
+  /// What the merchant should know about the order besides its status: who has
+  /// it, or why it ended.
+  List<Widget> _buildNotes(Order order) {
+    final rider = order.driverInfo;
+    final beforePickup = order.status == OrderStatus.readyForPickup ||
+        order.status == OrderStatus.driverAssigned ||
+        OrderStatus.cooking.contains(order.status);
+    final ending = order.endingText;
+    final note = order.cancelNote;
+
+    return [
+      if (beforePickup && order.hasDriver)
+        _buildNote(
+          icon: Icons.two_wheeler,
+          color: AppColors.success,
+          text: 'มีไรเดอร์รับงานแล้ว',
+          detail: [rider?.fullName, rider?.vehiclePlate]
+              .whereType<String>()
+              .where((s) => s.isNotEmpty)
+              .join(' · '),
+        )
+      else if (beforePickup && order.findingNewDriver)
+        _buildNote(
+          icon: Icons.search,
+          color: const Color(0xFFA16207),
+          text: 'กำลังหาไรเดอร์คนใหม่',
+        ),
+      if (ending != null)
+        _buildNote(
+          icon: Icons.info_outline,
+          color: AppColors.semanticErrorFgHigh,
+          text: ending,
+          detail: note == null || note.isEmpty ? '' : 'ข้อความ: $note',
+        ),
+      if (order.status == OrderStatus.externallyDispatched)
+        _buildNote(
+          icon: Icons.local_shipping_outlined,
+          color: AppColors.primary,
+          text: 'ส่งต่อให้ผู้ให้บริการขนส่งภายนอก',
+        ),
+    ];
+  }
+
+  Widget _buildNote({
+    required IconData icon,
+    required Color color,
+    required String text,
+    String detail = '',
+  }) {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 18, color: color),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  text,
+                  style: AppTypography.label3
+                      .copyWith(color: color, fontWeight: FontWeight.bold),
+                ),
+                if (detail.isNotEmpty)
+                  Text(
+                    detail,
+                    style: AppTypography.body3.copyWith(
+                      color: AppColors.semanticGrayNeutralFgHigh,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildStatusChip(String status) {
     final info = _statusInfo(status);
     return Container(
@@ -703,6 +953,24 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen>
           'bg': const Color(0xFFF1F5F9),
           'text': const Color(0xFF475569),
         };
+      case OrderStatus.failedDispatch:
+        return {
+          'label': 'ไม่มีไรเดอร์',
+          'bg': const Color(0xFFF1F5F9),
+          'text': const Color(0xFF475569),
+        };
+      case OrderStatus.failedDelivery:
+        return {
+          'label': 'ส่งไม่สำเร็จ',
+          'bg': const Color(0xFFF1F5F9),
+          'text': const Color(0xFF475569),
+        };
+      case OrderStatus.externallyDispatched:
+        return {
+          'label': 'ขนส่งภายนอก',
+          'bg': const Color(0xFFF1F5F9),
+          'text': const Color(0xFF475569),
+        };
       default:
         return {
           'label': status,
@@ -774,50 +1042,13 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen>
     final notifier = ref.read(orderProvider.notifier);
 
     if (order.status == OrderStatus.placed) {
-      return Row(
-        children: [
-          Expanded(
-            child: OutlinedButton(
-              onPressed: () => runGuarded(
-                  context, () => notifier.rejectOrder(order.id)),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: const Color(0xFF64748B),
-                side: const BorderSide(color: Color(0xFFE2E8F0)),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                padding: const EdgeInsets.symmetric(vertical: 14),
-              ),
-              child: const Text(
-                'ปฏิเสธ',
-                style: TextStyle(fontWeight: FontWeight.bold),
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            flex: 2,
-            child: ElevatedButton(
-              onPressed: () => runGuarded(
-                  context, () => notifier.acceptOrder(order.id)),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                elevation: 0,
-              ),
-              child: const Text(
-                'รับออเดอร์',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-          ),
-        ],
+      return OrderAnswerBar(
+        // Its own state per order: the list shifts as orders come and go.
+        key: ValueKey('answer-${order.id}'),
+        acceptBy: order.acceptBy,
+        onAccept: () =>
+            runGuarded(context, () => notifier.acceptOrder(order.id)),
+        onReject: () => _reject(order),
       );
     } else if (order.status == OrderStatus.restaurantAccepted) {
       return SizedBox(

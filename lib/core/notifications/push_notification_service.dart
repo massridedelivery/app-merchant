@@ -3,7 +3,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:merchant_app/core/router/app_router_holder.dart';
+import 'package:merchant_app/core/notifications/push_target.dart';
 import 'package:permission_handler/permission_handler.dart' as ph;
 
 /// Requests notification permission and returns the resulting iOS/Firebase
@@ -60,24 +60,6 @@ final FlutterLocalNotificationsPlugin _localNotifications =
 bool _isNewOrder(RemoteMessage message) =>
     message.data['type'] == 'new_food_order';
 
-/// A payout push — the money for a withdrawal has been transferred (or the
-/// request was updated). `data.type` is the contract key agreed with the
-/// backend (SCRUM-60): one of `withdrawal_completed` / `withdrawal_paid` /
-/// `withdrawal_rejected` / `withdrawal_update`. Tapping it lands on the
-/// Finance tab so the merchant sees the updated balance and history.
-bool _isWithdrawal(RemoteMessage message) {
-  final type = message.data['type'];
-  return type is String && type.startsWith('withdrawal');
-}
-
-/// Where a tapped notification should land. Order pushes open the app home
-/// (orders live there); everything else opens home too.
-String _routeFor(RemoteMessage message) {
-  final route = message.data['route'];
-  if (route is String && route.startsWith('/')) return route;
-  return '/';
-}
-
 /// Handles messages delivered while the app is backgrounded or terminated.
 ///
 /// MUST be a top-level/static function so the AOT tree-shaker keeps it; runs in
@@ -121,6 +103,13 @@ class PushNotificationService {
     if (initial != null) {
       WidgetsBinding.instance
           .addPostFrameCallback((_) => _handleTap(initial));
+      return;
+    }
+    // Started by a tap on a notification the app itself drew earlier.
+    final launch = await _localNotifications.getNotificationAppLaunchDetails();
+    if (launch?.didNotificationLaunchApp ?? false) {
+      final data = decodePushPayload(launch!.notificationResponse?.payload);
+      WidgetsBinding.instance.addPostFrameCallback((_) => openPush(data));
     }
   }
 
@@ -135,8 +124,7 @@ class PushNotificationService {
     await _localNotifications.initialize(
       const InitializationSettings(android: androidInit, iOS: darwinInit),
       onDidReceiveNotificationResponse: (response) {
-        final route = response.payload;
-        if (route != null && route.isNotEmpty) _navigateTo(route);
+        openPush(decodePushPayload(response.payload));
       },
     );
 
@@ -167,7 +155,10 @@ class PushNotificationService {
 
     final channel = isOrder ? _orderChannel : _defaultChannel;
     _localNotifications.show(
-      (message.messageId?.hashCode) ?? notification.hashCode,
+      // Keyed by order, so one order's alert can be stopped on its own.
+      isOrder
+          ? message.data['order_id'].hashCode
+          : (message.messageId?.hashCode ?? notification.hashCode),
       title,
       body,
       NotificationDetails(
@@ -189,31 +180,18 @@ class PushNotificationService {
               : AudioAttributesUsage.notification,
         ),
       ),
-      payload: _routeFor(message),
+      payload: encodePushPayload(message.data),
     );
   }
 
   void _handleTap(RemoteMessage message) {
     debugPrint('FCM(tap): id=${message.messageId} data=${message.data}');
-    if (_isNewOrder(message)) {
-      // Land on the Orders tab (index 1 in the main screen) and remember the
-      // order id for the list to highlight/open.
-      pendingOrderId = message.data['order_id'] as String?;
-      pendingTabIndex = 1;
-      appRouter?.go('/');
-      return;
-    }
-    if (_isWithdrawal(message)) {
-      // Land on the Finance tab (index 3) so the updated balance + withdrawal
-      // history are front and centre.
-      pendingTabIndex = 3;
-      appRouter?.go('/');
-      return;
-    }
-    _navigateTo(_routeFor(message));
+    openPush(message.data);
   }
 
-  final AudioPlayer _testPlayer = AudioPlayer();
+  /// Created on first use: the constructor already talks to the platform.
+  AudioPlayer? _alertPlayer;
+  String? _ringingFor;
 
   /// Lets the merchant *preview* the new-order alert sound.
   ///
@@ -226,7 +204,8 @@ class PushNotificationService {
   /// sound" test on both platforms.
   Future<void> playTestOrderAlert() async {
     try {
-      await _testPlayer.setAudioContext(
+      final player = _alertPlayer ??= AudioPlayer();
+      await player.setAudioContext(
         AudioContext(
           iOS: AudioContextIOS(
             category: AVAudioSessionCategory.playback,
@@ -239,22 +218,40 @@ class PushNotificationService {
           ),
         ),
       );
-      await _testPlayer.stop();
-      await _testPlayer.play(AssetSource('audio/order_alert.wav'));
+      await player.stop();
+      await player.play(AssetSource('audio/order_alert.wav'));
     } catch (_) {
       // Best-effort preview — never throw from a test button.
     }
+  }
+
+  /// Sounds the order alert in the open app, for an order about to run out of
+  /// time (the backend sends no warning of its own).
+  Future<void> ringOrderAlert(String orderId) {
+    _ringingFor = orderId;
+    return playTestOrderAlert();
   }
 
   /// Clears delivered notifications — also stops the order-alert sound if it is
   /// still ringing. Call when the merchant acts on the order.
   Future<void> cancelOrderAlerts() async {
     try {
+      _ringingFor = null;
+      await _alertPlayer?.stop();
       await _localNotifications.cancelAll();
     } catch (_) {}
   }
 
-  void _navigateTo(String route) {
-    if (route.startsWith('/')) appRouter?.go(route);
+  /// Same for one order, while another is still waiting for its answer. Only
+  /// reaches alerts this app drew or played: a notification the OS drew has an
+  /// id of its own.
+  Future<void> cancelOrderAlert(String orderId) async {
+    try {
+      if (_ringingFor == orderId) {
+        _ringingFor = null;
+        await _alertPlayer?.stop();
+      }
+      await _localNotifications.cancel(orderId.hashCode);
+    } catch (_) {}
   }
 }

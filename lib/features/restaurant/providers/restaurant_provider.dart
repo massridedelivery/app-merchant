@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:merchant_app/features/auth/providers/auth_provider.dart';
 import 'package:merchant_app/features/restaurant/data/restaurant_repository.dart';
@@ -12,6 +14,16 @@ class RestaurantProfileNotifier
   }
 
   final RestaurantRepository _repository;
+
+  /// How often the backend looks for pauses that are over, with some to spare.
+  static const _reopenDelay = Duration(seconds: 35);
+  Timer? _reopenTimer;
+
+  @override
+  void dispose() {
+    _reopenTimer?.cancel();
+    super.dispose();
+  }
 
   Future<void> fetchProfile() async {
     try {
@@ -115,6 +127,23 @@ class RestaurantProfileNotifier
     } catch (e) {
       throw AppFailure('ไม่สามารถเปลี่ยนสถานะร้านได้', e);
     }
+  }
+
+  /// Takes no new orders for [duration]; the backend then opens the shop by
+  /// itself. It does so for a shop that was closed as well, so only an open one
+  /// should be paused.
+  Future<void> pauseFor(Duration duration) async {
+    try {
+      await _repository.setBusy(true, durationMin: duration.inMinutes);
+    } catch (e) {
+      throw AppFailure('ไม่สามารถพักร้านได้', e);
+    }
+    if (!mounted) return;
+    _reopenTimer?.cancel();
+    _reopenTimer = Timer(duration + _reopenDelay, fetchProfile);
+    if (!state.hasValue) return;
+    state = AsyncValue.data(state.value!
+        .copyWith(isOpen: false, status: RestaurantStatus.paused));
   }
 
   Future<void> toggleOpenStatus(bool isOpen) async {
