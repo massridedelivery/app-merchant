@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:merchant_app/core/theme/app_colors.dart';
 import 'package:merchant_app/core/theme/app_typography.dart';
 
+/// Sign-up is the phone number, the code, then the shop's own page
+/// (StoreOnboardingScreen).
 class AuthStepIndicator extends StatelessWidget {
   final int currentStep;
   final int totalSteps;
@@ -9,7 +11,7 @@ class AuthStepIndicator extends StatelessWidget {
   const AuthStepIndicator({
     super.key,
     required this.currentStep,
-    this.totalSteps = 7,
+    this.totalSteps = 3,
   });
 
   @override

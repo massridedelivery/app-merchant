@@ -1,6 +1,6 @@
 {
-  "API_BASE_URL": "https://driver-api-dev.nutchaphut.dev",
-  "WS_URL": "wss://driver-api-dev.nutchaphut.dev/ws",
+  "API_BASE_URL": "https://driver-api.nueng-hok-paed.com",
+  "WS_URL": "wss://driver-api.nueng-hok-paed.com/ws",
   "USE_MOCK": false,
   "ENV": "prod",
   "APP_ANDROID_FIREBASE_API_KEY": "AIzaSyByrCfP9iWHgJjtsq7GIB6mau9H5p9LAv0",

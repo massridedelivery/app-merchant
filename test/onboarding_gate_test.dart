@@ -154,4 +154,32 @@ void main() {
     expect(find.text('กรุณาเลือกตำแหน่งร้านบนแผนที่'), findsWidgets);
     expect(repo.lastUpdate, isNull);
   });
+
+  testWidgets('the terms must be accepted before the shop is saved',
+      (tester) async {
+    final repo = _FakeRestaurantRepository(const {
+      'restaurant_name': 'New Restaurant',
+      'address': '123 Sukhumvit Rd',
+      'lat': 13.7245,
+      'lng': 100.5692,
+    });
+    await pump(tester, repo);
+    await tester.enterText(
+        find.widgetWithText(TextFormField, 'ชื่อร้าน'), 'Somchai Kitchen');
+
+    Future<void> tap(Finder target) async {
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    await tap(find.text('บันทึกและเริ่มใช้งาน'));
+    expect(find.text('กรุณายอมรับเงื่อนไขก่อนเริ่มใช้งาน'), findsOneWidget);
+    expect(repo.lastUpdate, isNull);
+
+    await tap(find.byType(Checkbox));
+    await tap(find.text('บันทึกและเริ่มใช้งาน'));
+    expect(repo.lastUpdate, containsPair('name', 'Somchai Kitchen'));
+  });
 }

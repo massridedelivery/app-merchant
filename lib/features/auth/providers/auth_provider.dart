@@ -38,6 +38,11 @@ class AuthState {
 // Notifier
 class AuthNotifier extends StateNotifier<AuthState> {
   AuthNotifier(this._repository) : super(AuthState(isLoading: true)) {
+    _repository.onSessionEnded(() {
+      // While starting up, _init decides.
+      if (!mounted || state.isLoading) return;
+      state = state.copyWith(isAuthenticated: false, clearClaims: true);
+    });
     _init();
   }
 

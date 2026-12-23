@@ -183,6 +183,46 @@ class MockInterceptor extends Interceptor {
       ));
     }
 
+    // ─── PLACE SEARCH ───────────────────────────────────────
+    if (path.contains('/api/places/')) {
+      const place = {
+        'place_id': 'ChIJIeWu482e4jARYymvLJqTQ58',
+        'name': 'สยามพารากอน',
+        'address': '991 ถ. พระรามที่ 1 แขวงปทุมวัน เขตปทุมวัน กรุงเทพมหานคร 10330',
+        'lat': 13.7461302,
+        'lng': 100.5347792,
+      };
+      return _serve(options, handler, Response(
+        requestOptions: options,
+        data: path.endsWith('/details')
+            ? place
+            : {
+                'predictions': [
+                  {
+                    'place_id': place['place_id'],
+                    'description': 'สยามพารากอน ถนนพระรามที่ 1 กรุงเทพมหานคร',
+                    'main_text': 'สยามพารากอน',
+                    'secondary_text': 'ถนนพระรามที่ 1 กรุงเทพมหานคร',
+                  },
+                ],
+              },
+        statusCode: 200,
+      ));
+    }
+
+    // ─── SUPPORT CONTACT ────────────────────────────────────
+    if (path.endsWith('/api/config/support')) {
+      return _serve(options, handler, Response(
+        requestOptions: options,
+        data: {
+          'support_phone': '065-6924555',
+          'support_tickets_enabled': false,
+          'support_chat_enabled': false,
+        },
+        statusCode: 200,
+      ));
+    }
+
     // ─── STORE HOURS ────────────────────────────────────────
     if (path.contains('/restaurant/hours')) {
       if (method == 'PUT') {
@@ -195,25 +235,16 @@ class MockInterceptor extends Interceptor {
       return _serve(options, handler, Response(
         requestOptions: options,
         data: {
-          'special_closures': [
-            {
-              'id': 'CAS-100020539816',
-              'reason': 'ปิดร้านยกเลิกสัญญา',
-              'status': 'PAUSED',
-              'start_date': '2025-04-26',
-              'end_date': '2099-04-26',
-              'is_all_day': true,
-            }
+          'timezone': 'Asia/Bangkok',
+          'days': [
+            for (var day = 0; day < 7; day++)
+              {
+                'day_of_week': day,
+                'open_time': '10:00',
+                'close_time': '18:00',
+                'is_closed': day == 0,
+              },
           ],
-          'delivery_hours': [
-            {'day': 'MON', 'day_th': 'จันทร์', 'is_open': true, 'is_24hr': false, 'slots': [{'open': '10:00', 'close': '18:00'}]},
-            {'day': 'TUE', 'day_th': 'อังคาร', 'is_open': true, 'is_24hr': false, 'slots': [{'open': '10:00', 'close': '18:00'}]},
-            {'day': 'WED', 'day_th': 'พุธ', 'is_open': true, 'is_24hr': false, 'slots': [{'open': '10:00', 'close': '18:00'}]},
-            {'day': 'THU', 'day_th': 'พฤหัส', 'is_open': true, 'is_24hr': false, 'slots': [{'open': '10:00', 'close': '18:00'}]},
-            {'day': 'FRI', 'day_th': 'ศุกร์', 'is_open': false, 'is_24hr': false, 'slots': []},
-            {'day': 'SAT', 'day_th': 'เสาร์', 'is_open': false, 'is_24hr': false, 'slots': []},
-            {'day': 'SUN', 'day_th': 'อาทิตย์', 'is_open': false, 'is_24hr': false, 'slots': []},
-          ]
         },
         statusCode: 200,
       ));

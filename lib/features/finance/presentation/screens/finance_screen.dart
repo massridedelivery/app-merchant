@@ -126,37 +126,7 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen>
               fontWeight: FontWeight.w900,
             ),
           ),
-          Row(
-            children: [
-              _headerIconBtn(const AppIcon(AppIcons.stackPaperLine)),
-              const SizedBox(width: 8),
-              // No QR scanner equivalent in the SVG icon set yet.
-              _headerIconBtn(const Icon(Icons.qr_code_scanner_rounded)),
-              const SizedBox(width: 8),
-              _headerIconBtn(const AppIcon(AppIcons.circleQuestionLine)),
-            ],
-          ),
         ],
-      ),
-    );
-  }
-
-  Widget _headerIconBtn(Widget icon) {
-    return InkWell(
-      onTap: () {},
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        width: 40,
-        height: 40,
-        decoration: BoxDecoration(
-          color: const Color(0xFFF1F5F9),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
-        ),
-        child: IconTheme(
-          data: const IconThemeData(size: 20, color: Color(0xFF475569)),
-          child: icon,
-        ),
       ),
     );
   }
