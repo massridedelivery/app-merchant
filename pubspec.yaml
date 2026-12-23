@@ -70,15 +70,15 @@ dev_dependencies:
 # Matches the launcher icon: the white M mark on the brand red, so the launch
 # is seamless (icon → same-red splash → app).
 flutter_native_splash:
-  color: "#B4312E"
+  color: "#C0343E"
   image: assets/icon/icon_m_mark.png
   android: true
   ios: true
   web: false
   # Android 12+ uses the system splash API (the icon is masked to a circle).
   android_12:
-    color: "#B4312E"
-    image: assets/icon/icon_m_mark.png
+    color: "#C0343E"
+    image: assets/icon/splash_android12.png
 
 # App launcher icon (run: dart run flutter_launcher_icons)
 flutter_launcher_icons:
@@ -87,14 +87,20 @@ flutter_launcher_icons:
   ios: true
   remove_alpha_ios: true
   min_sdk_android: 21
-  adaptive_icon_background: "#B4312E"
+  adaptive_icon_background: "#C0343E"
   adaptive_icon_foreground: "assets/icon/icon_foreground.png"
   web:
-    generate: false
+    generate: true
+    image_path: "assets/icon/icon.png"
+    background_color: "#C0343E"
+    theme_color: "#C0343E"
   windows:
-    generate: false
+    generate: true
+    image_path: "assets/icon/icon.png"
   macos:
-    generate: false
+    generate: true
+    # macOS does not round icons itself, so this one is already shaped.
+    image_path: "macos/Runner/app_icon_source.png"
 
 # The following section is specific to Flutter packages.
 flutter:

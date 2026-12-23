@@ -2,9 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:merchant_app/core/theme/app_colors.dart';
 import 'package:merchant_app/core/theme/app_typography.dart';
-import 'package:merchant_app/core/assets/app_icons.dart';
 import 'package:merchant_app/core/config/legal_urls.dart';
-import 'package:merchant_app/core/widgets/app_icon.dart';
+import 'package:merchant_app/core/widgets/mass_logo.dart';
 
 class WelcomeScreen extends StatelessWidget {
   const WelcomeScreen({super.key});
@@ -48,29 +47,7 @@ class WelcomeScreen extends StatelessWidget {
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        // Premium Logo Container
-                        Container(
-                          height: 120,
-                          width: 120,
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(32),
-                            boxShadow: [
-                              BoxShadow(
-                                color: AppColors.primary.withOpacity(0.1),
-                                blurRadius: 30,
-                                offset: const Offset(0, 15),
-                              ),
-                            ],
-                          ),
-                          child: const Center(
-                            child: AppIcon(
-                              AppIcons.storeLine,
-                              size: 60,
-                              color: AppColors.primary,
-                            ),
-                          ),
-                        ),
+                        const MassLogoTile(),
                         const SizedBox(height: 48),
                         Text(
                           'Mass Merchant',

@@ -1,16 +1,16 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:merchant_app/core/widgets/mass_logo.dart';
 
-/// Brand loading indicator: the MassRide **M** filling left-to-right.
+/// Brand loading indicator: the Mass Merchant mark filling left-to-right.
 ///
-/// A faint outline of the M is always visible; red "liquid" with a rippling
-/// edge sweeps across it on a seamless loop. Plain M (no wing). Pure vector —
-/// crisp at any [size], no asset. Swap [color]/[emptyColor]/[duration] freely.
+/// A faint mark is always visible; red "liquid" with a rippling edge sweeps
+/// across it on a seamless loop.
 class MassLoadingM extends StatefulWidget {
   const MassLoadingM({
     super.key,
     this.size = 96,
-    this.color = const Color(0xFFB4312E),
+    this.color = const Color(0xFFC0343E),
     this.emptyColor,
     this.duration = const Duration(milliseconds: 2000),
   });
@@ -18,7 +18,7 @@ class MassLoadingM extends StatefulWidget {
   final double size;
   final Color color;
 
-  /// The unfilled M. Defaults to [color] at 22% opacity.
+  /// The unfilled mark. Defaults to [color] at 22% opacity.
   final Color? emptyColor;
   final Duration duration;
 
@@ -37,79 +37,58 @@ class _MassLoadingMState extends State<MassLoadingM>
     super.dispose();
   }
 
+  Widget _mark(Color color) => Image.asset(
+        massMarkAsset,
+        width: widget.size,
+        height: widget.size,
+        fit: BoxFit.contain,
+        color: color,
+        filterQuality: FilterQuality.medium,
+        excludeFromSemantics: true,
+      );
+
   @override
   Widget build(BuildContext context) {
-    final empty = widget.emptyColor ?? widget.color.withValues(alpha: 0.22);
     return SizedBox(
       width: widget.size,
       height: widget.size,
       child: RepaintBoundary(
-        child: AnimatedBuilder(
-          animation: _c,
-          builder: (_, __) => CustomPaint(
-            painter: _MPainter(t: _c.value, color: widget.color, empty: empty),
-          ),
+        child: Stack(
+          alignment: Alignment.topLeft,
+          children: [
+            _mark(widget.emptyColor ?? widget.color.withValues(alpha: 0.22)),
+            ClipPath(clipper: _Liquid(_c), child: _mark(widget.color)),
+          ],
         ),
       ),
     );
   }
 }
 
-class _MPainter extends CustomPainter {
-  _MPainter({required this.t, required this.color, required this.empty});
+/// The part of the mark already filled: everything left of a rippling edge that
+/// sweeps to the right and back.
+class _Liquid extends CustomClipper<Path> {
+  _Liquid(this.t) : super(reclip: t);
 
-  final double t; // 0..1 loop position
-  final Color color;
-  final Color empty;
-
-  static const double _vb = 1024; // design viewBox
-  static const double _stroke = 104;
-  static const double _leftX = 280;
-  static const double _rightX = 744;
-
-  // Plain M (no wing): bottom-left → top-left → middle dip → top-right → bottom-right.
-  Path get _m => Path()
-    ..moveTo(280, 770)
-    ..lineTo(298, 198)
-    ..lineTo(512, 528)
-    ..lineTo(738, 192)
-    ..lineTo(744, 770);
-
-  Paint _strokePaint(Color c) => Paint()
-    ..style = PaintingStyle.stroke
-    ..strokeWidth = _stroke
-    ..strokeCap = StrokeCap.round
-    ..strokeJoin = StrokeJoin.round
-    ..isAntiAlias = true
-    ..color = c;
+  final Animation<double> t; // 0..1 loop position
 
   @override
-  void paint(Canvas canvas, Size size) {
-    canvas.scale(size.width / _vb, size.height / _vb);
-
-    // 1) The empty M, always visible.
-    canvas.drawPath(_m, _strokePaint(empty));
-
-    // 2) The filled M, but clipped to the wavy "liquid" region that sweeps
-    //    left→right — so only the submerged part of the M shows the full colour.
-    final progress = (1 - math.cos(2 * math.pi * t)) / 2; // seamless breathing
-    final level = _leftX - 70 + (_rightX - _leftX + 140) * progress;
-    final phase = t * 2 * math.pi;
-    final region = Path()..moveTo(-40, -40);
-    for (double y = -40; y <= _vb + 40; y += 8) {
-      region.lineTo(level + 16 * math.sin(y / 55 + phase), y);
+  Path getClip(Size size) {
+    final w = size.width;
+    final h = size.height;
+    final phase = t.value * 2 * math.pi;
+    final progress = (1 - math.cos(phase)) / 2; // seamless breathing
+    final level = w * (-0.05 + 1.1 * progress);
+    final path = Path()..moveTo(-w, 0);
+    for (var i = 0; i <= 64; i++) {
+      final y = h * i / 64;
+      path.lineTo(level + w * 0.016 * math.sin(y / h * 18.6 + phase), y);
     }
-    region
-      ..lineTo(-40, _vb + 40)
+    return path
+      ..lineTo(-w, h)
       ..close();
-
-    canvas.save();
-    canvas.clipPath(region);
-    canvas.drawPath(_m, _strokePaint(color));
-    canvas.restore();
   }
 
   @override
-  bool shouldRepaint(_MPainter old) =>
-      old.t != t || old.color != color || old.empty != empty;
+  bool shouldReclip(_Liquid old) => old.t != t;
 }
