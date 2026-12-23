@@ -1,64 +1,38 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:merchant_app/core/theme/app_colors.dart';
-import 'package:merchant_app/core/theme/app_theme.dart';
-import 'package:merchant_app/core/theme/app_typography.dart';
 import 'package:merchant_app/core/assets/app_icons.dart';
+import 'package:merchant_app/core/config/support_contact.dart';
+import 'package:merchant_app/core/theme/app_colors.dart';
+import 'package:merchant_app/core/theme/app_typography.dart';
 import 'package:merchant_app/core/widgets/app_icon.dart';
+import 'package:url_launcher/url_launcher.dart';
 
-class ForgotPasswordScreen extends StatefulWidget {
+/// The backend has no way to reset a merchant's password, so this leads to the
+/// sign-in that needs none, and to the office for a shop with no phone on file.
+class ForgotPasswordScreen extends ConsumerWidget {
   const ForgotPasswordScreen({super.key});
 
   @override
-  State<ForgotPasswordScreen> createState() => _ForgotPasswordScreenState();
-}
-
-class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
-  final TextEditingController _emailController = TextEditingController();
-  bool _isInputValid = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _emailController.addListener(() {
-      setState(() {
-        _isInputValid =
-            _emailController.text.contains('@') &&
-            _emailController.text.contains('.');
-      });
-    });
-  }
-
-  @override
-  void dispose() {
-    _emailController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final phone = ref.watch(supportPhoneProvider).valueOrNull;
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
-          icon: const AppIcon(
-            AppIcons.chevronLeftLine,
-            size: 20,
-            color: Colors.black,
-          ),
+          icon: const AppIcon(AppIcons.chevronLeftLine,
+              size: 20, color: Colors.black),
           onPressed: () => context.pop(),
         ),
       ),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 24.0),
+          padding: const EdgeInsets.all(24),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const SizedBox(height: 20),
-              // Header
               Text(
                 'ลืมรหัสผ่าน?',
                 style: AppTypography.heading3.copyWith(
@@ -68,85 +42,45 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                'ระบุอีเมลที่คุณใช้ลงทะเบียนเพื่อรับลิงก์สำหรับตั้งรหัสผ่านใหม่',
+                'เข้าสู่ระบบด้วยเบอร์โทรที่ลงทะเบียนร้านไว้ได้เลย '
+                'ระบบจะส่งรหัส OTP ให้ ไม่ต้องใช้รหัสผ่าน',
                 style: AppTypography.body2.copyWith(
                   color: AppColors.semanticGrayNeutralFgMidOnWhite,
                   height: 1.5,
                 ),
               ),
-              const SizedBox(height: 48),
-
-              // Input Card
-              Container(
-                padding: const EdgeInsets.all(24),
-                decoration: AppTheme.premiumCardDecoration,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'อีเมล',
-                      style: AppTypography.label2.copyWith(
-                        color: AppColors.semanticGrayNeutralFgHigh,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    TextField(
-                      controller: _emailController,
-                      keyboardType: TextInputType.emailAddress,
-                      style: AppTypography.body1.copyWith(
-                        color: AppColors.semanticGrayNeutralFgHigh,
-                      ),
-                      cursorColor: AppColors.primary,
-                      decoration: const InputDecoration(
-                        hintText: 'example@email.com',
-                        filled: true,
-                        fillColor: Color(0xFFF8FAFC),
-                        border: OutlineInputBorder(borderSide: BorderSide.none),
-                      ),
-                    ),
-                  ],
+              const SizedBox(height: 32),
+              ElevatedButton(
+                onPressed: () {
+                  context.go('/welcome'); // where back leads from there
+                  context.push('/login/phone');
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                ),
+                child: Text(
+                  'เข้าสู่ระบบด้วยรหัส OTP',
+                  style: AppTypography.label1.copyWith(color: Colors.white),
                 ),
               ),
-
-              const SizedBox(height: 48),
-
-              // Action Button
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: _isInputValid
-                      ? () {
-                          // Show success dialog or snackbar
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                'ส่งลิงก์ตั้งค่ารหัสผ่านใหม่แล้ว',
-                                style: AppTypography.label1.copyWith(
-                                  color: Colors.white,
-                                ),
-                              ),
-                            ),
-                          );
-                          context.pop();
-                        }
-                      : null,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    disabledBackgroundColor: const Color(0xFFCBD5E1),
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    elevation: _isInputValid ? 8 : 0,
-                    shadowColor: AppColors.primary.withOpacity(0.4),
-                  ),
+              if (phone != null) ...[
+                const SizedBox(height: 16),
+                TextButton(
+                  onPressed: () => launchUrl(Uri(
+                      scheme: 'tel',
+                      path: phone.replaceAll(RegExp('[^0-9+]'), ''))),
                   child: Text(
-                    'ส่งลิงก์ตั้งรหัสผ่านใหม่',
-                    style: AppTypography.label1.copyWith(color: Colors.white),
+                    'ใช้เบอร์เดิมไม่ได้แล้ว โทรหาเรา $phone',
+                    textAlign: TextAlign.center,
+                    style: AppTypography.label2
+                        .copyWith(color: AppColors.primary),
                   ),
                 ),
-              ),
+              ],
             ],
           ),
         ),

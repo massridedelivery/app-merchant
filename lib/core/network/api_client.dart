@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'api_logger.dart';
@@ -92,16 +93,32 @@ class ApiClient {
 
   Dio get dio => _dio;
 
+  @visibleForTesting
+  Dio get refreshDio => _refreshDio;
+
+  /// Called when the server refuses the refresh token: the merchant has to sign
+  /// in again.
+  void Function()? onSessionEnded;
+
+  Future<bool>? _refreshing;
+
   bool _isAuthCall(RequestOptions options) => options.path.startsWith('/auth/');
 
-  /// Swaps the stored pair for a fresh one. Returns false when the refresh
-  /// token is gone or itself rejected — the caller should send the user back to
-  /// login.
+  /// Swaps the stored pair for a fresh one. Returns false when there is no
+  /// refresh token, the server refuses it, or it cannot be reached. Only a
+  /// refusal ends the session: a merchant must not be signed out, and miss
+  /// orders, because the network dropped for a moment.
+  ///
+  /// Requests that expire together share one refresh. The server retires a
+  /// refresh token once it is used, so a second one may be refused.
   ///
   /// Public because the WebSocket needs it too: its token is validated only at
   /// upgrade, so an expired one fails the handshake with no 401 for the retry
   /// interceptor to catch (SCRUM-53 §11).
-  Future<bool> refreshSession() async {
+  Future<bool> refreshSession() =>
+      _refreshing ??= _refresh().whenComplete(() => _refreshing = null);
+
+  Future<bool> _refresh() async {
     final refreshToken = await readRefreshToken();
     if (refreshToken == null) return false;
     try {
@@ -115,8 +132,13 @@ class ApiClient {
       if (access is! String || refresh is! String) return false;
       await saveSession(accessToken: access, refreshToken: refresh);
       return true;
+    } on DioException catch (e) {
+      if (const [400, 401, 403].contains(e.response?.statusCode)) {
+        await clearSession();
+        onSessionEnded?.call();
+      }
+      return false;
     } catch (_) {
-      await clearSession();
       return false;
     }
   }

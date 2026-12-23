@@ -3,8 +3,10 @@ import 'package:merchant_app/core/widgets/mass_loading_m.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:merchant_app/core/theme/app_colors.dart';
 import 'package:merchant_app/core/theme/app_typography.dart';
+import 'package:merchant_app/features/finance/providers/finance_provider.dart';
 import 'package:merchant_app/features/home/presentation/widgets/status_bottom_sheet.dart';
 import 'package:merchant_app/features/home/providers/navigation_provider.dart';
+import 'package:merchant_app/features/orders/providers/order_provider.dart';
 import 'package:merchant_app/features/restaurant/models/restaurant_profile.dart';
 import 'package:merchant_app/features/restaurant/providers/restaurant_provider.dart';
 import 'package:merchant_app/core/assets/app_icons.dart';
@@ -17,6 +19,10 @@ class DashboardScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final profileAsync = ref.watch(restaurantProfileProvider);
+    // An order that ends is money earned.
+    ref.listen(orderProvider.select((s) => s.history.length), (_, _) {
+      ref.read(financeEarningsProvider.notifier).fetch();
+    });
 
     return Scaffold(
       backgroundColor: AppColors.semanticGrayNeutralBgWhite,
@@ -28,8 +34,10 @@ class DashboardScreen extends ConsumerWidget {
           error: (e, _) => Center(child: Text('เกิดข้อผิดพลาด: $e')),
           data: (profile) => RefreshIndicator(
             color: AppColors.primary,
-            onRefresh: () =>
-                ref.read(restaurantProfileProvider.notifier).fetchProfile(),
+            onRefresh: () => Future.wait([
+              ref.read(restaurantProfileProvider.notifier).fetchProfile(),
+              ref.read(financeEarningsProvider.notifier).fetch(),
+            ]),
             child: SingleChildScrollView(
               physics: const AlwaysScrollableScrollPhysics(),
               child: Column(
@@ -58,10 +66,6 @@ class DashboardScreen extends ConsumerWidget {
                   // ─── Action Hub (Quick Grid) — hidden for now ────
                   // _buildActionHub(context, ref),
                   // const SizedBox(height: 32),
-
-                  // ─── Personalized Section ──────────────────
-                  _buildPersonalizedSection(),
-                  const SizedBox(height: 32),
                 ],
               ),
             ),
@@ -103,53 +107,13 @@ class DashboardScreen extends ConsumerWidget {
           const SizedBox(width: 12),
           Expanded(
             child: Text(
-              '${profile.name}${profile.branch.isNotEmpty ? ' ${profile.branch}' : ''}',
+              profile.name,
               style: AppTypography.heading6.copyWith(
                 color: AppColors.semanticGrayNeutralFgHigh,
                 fontWeight: FontWeight.w900,
               ),
               overflow: TextOverflow.ellipsis,
             ),
-          ),
-          Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
-                  shape: BoxShape.circle,
-                ),
-                child: const AppIcon(
-                  AppIcons.notification,
-                  size: 24,
-                  color: Color(0xFF475569),
-                ),
-              ),
-              Positioned(
-                right: -2,
-                top: -2,
-                child: Container(
-                  width: 18,
-                  height: 18,
-                  decoration: BoxDecoration(
-                    color: AppColors.primary,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white, width: 2),
-                  ),
-                  child: const Center(
-                    child: Text(
-                      '9',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 9,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
           ),
         ],
       ),
@@ -165,6 +129,8 @@ class DashboardScreen extends ConsumerWidget {
     WidgetRef ref,
     RestaurantProfile profile,
   ) {
+    final today = ref.watch(financeEarningsProvider).valueOrNull?.today;
+    final preparing = ref.watch(orderProvider.select((s) => s.preparingCount));
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 20),
       padding: const EdgeInsets.all(24),
@@ -244,7 +210,7 @@ class DashboardScreen extends ConsumerWidget {
                 ),
                 const SizedBox(width: 4),
                 Text(
-                  profile.todayRevenue.toStringAsFixed(0),
+                  today?.grossFood.toStringAsFixed(0) ?? '-',
                   style: AppTypography.heading1.copyWith(
                     color: Colors.white,
                     fontWeight: FontWeight.w900,
@@ -263,8 +229,8 @@ class DashboardScreen extends ConsumerWidget {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   _heroMetric(
-                    'คำสั่งซื้อวันนี้',
-                    '${profile.todayOrders} รายการ',
+                    'ส่งสำเร็จวันนี้',
+                    '${today?.orders ?? '-'} รายการ',
                   ),
                   Container(
                     width: 1,
@@ -273,7 +239,7 @@ class DashboardScreen extends ConsumerWidget {
                   ),
                   _heroMetric(
                     'กำลังเตรียม',
-                    '${profile.preparingCount} รายการ',
+                    '$preparing รายการ',
                   ),
                 ],
               ),
@@ -627,144 +593,6 @@ class DashboardScreen extends ConsumerWidget {
       case RestaurantStatus.paused:
         return 'หยุดชั่วคราว';
     }
-  }
-
-  // ─── PERSONALIZED SECTION ────────────────────────────────────────────────────
-
-  Widget _buildPersonalizedSection() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'สำหรับคุณโดยเฉพาะ',
-                style: AppTypography.heading4.copyWith(
-                  color: AppColors.semanticGrayNeutralFgHigh,
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFE2E8F0),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(
-                  '2/2',
-                  style: AppTypography.caption5.copyWith(
-                    color: const Color(0xFF475569),
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 16),
-        SizedBox(
-          height: 110,
-          child: PageView(
-            controller: PageController(viewportFraction: 0.9),
-            padEnds: false,
-            children: [
-              _buildPromoCard(
-                icon: '🚀',
-                title: 'เพิ่มยอดคำสั่งซื้อได้ 21% เพียงให้ส่วนลดค่าส่ง!',
-                actionText: 'ดูข้อมูลเพิ่มเติม',
-                color: const Color(0xFFFEF2F2),
-                borderColor: const Color(0xFFFECACA),
-              ),
-              _buildPromoCard(
-                icon: '👑',
-                title: 'ร้านดีการันตีคุณภาพ – ทำเป้าหมายสำเร็จในสิ้นเดือน',
-                actionText: 'ดูรายละเอียด',
-                color: const Color(0xFFF8FAFC),
-                borderColor: const Color(0xFFE2E8F0),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildPromoCard({
-    required String icon,
-    required String title,
-    required String actionText,
-    required Color color,
-    required Color borderColor,
-  }) {
-    return Container(
-      margin: const EdgeInsets.only(left: 20, right: 0),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: color,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: borderColor),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.02),
-            blurRadius: 4,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              shape: BoxShape.circle,
-            ),
-            child: Text(icon, style: const TextStyle(fontSize: 24)),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  title,
-                  style: AppTypography.body3.copyWith(
-                    color: AppColors.semanticGrayNeutralFgHigh,
-                    fontWeight: FontWeight.bold,
-                  ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    Text(
-                      actionText,
-                      style: AppTypography.label3.copyWith(
-                        color: AppColors.primary,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    const AppIcon(
-                      AppIcons.chevronRightLine,
-                      size: 10,
-                      color: AppColors.primary,
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
   }
 
   void _showStatusSheet(

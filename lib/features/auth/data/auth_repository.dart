@@ -104,6 +104,10 @@ class AuthRepository {
         refreshToken: tokens.refreshToken,
       );
 
+  /// Runs [callback] when the server ends the session while the app is open.
+  void onSessionEnded(void Function() callback) =>
+      _api.onSessionEnded = callback;
+
   Future<void> forgetSession() => _api.clearSession();
 }
 

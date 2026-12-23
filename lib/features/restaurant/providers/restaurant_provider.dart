@@ -153,13 +153,6 @@ class RestaurantProfileNotifier
   Future<void> toggleBusyMode(bool isBusy, {int? durationMin}) async {
     await setStatus(isBusy ? RestaurantStatus.busy : RestaurantStatus.open);
   }
-
-  void incrementPreparingCount() {
-    if (state.hasValue) {
-      state = AsyncValue.data(state.value!
-          .copyWith(preparingCount: state.value!.preparingCount + 1));
-    }
-  }
 }
 
 final restaurantProfileProvider = StateNotifierProvider<

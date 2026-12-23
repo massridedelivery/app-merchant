@@ -5,7 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:merchant_app/core/theme/app_typography.dart';
 import 'package:merchant_app/features/restaurant/models/restaurant_profile.dart';
 import 'package:merchant_app/features/restaurant/providers/restaurant_provider.dart';
-import 'package:merchant_app/features/restaurant/presentation/screens/closing_hours_screen.dart';
+import 'package:merchant_app/features/restaurant/presentation/screens/opening_hours_screen.dart';
 import 'package:merchant_app/features/restaurant/presentation/screens/edit_store_screen.dart';
 import 'package:merchant_app/core/assets/app_icons.dart';
 import 'package:merchant_app/core/widgets/app_icon.dart';
@@ -73,20 +73,12 @@ class StoreDetailsScreen extends ConsumerWidget {
               ),
               const SizedBox(height: 8),
 
-              // ─── Food Type ─────────────────────────────────
-              _buildSection(
-                children: [
-                  _buildNavRow(context, 'ประเภทอาหารและการรับรอง', null),
-                ],
-              ),
-              const SizedBox(height: 8),
-
               // ─── Hours ─────────────────────────────────────
               _buildSection(
                 children: [
                   _buildNavRow(context, 'เวลาเปิด-ปิด', () {
                     Navigator.push(context,
-                        MaterialPageRoute(builder: (_) => const ClosingHoursScreen()));
+                        MaterialPageRoute(builder: (_) => const OpeningHoursScreen()));
                   }),
                 ],
               ),
@@ -117,22 +109,10 @@ class StoreDetailsScreen extends ConsumerWidget {
               ),
               const SizedBox(height: 8),
 
-              // ─── Dine-in image ─────────────────────────────
-              _buildSection(
-                children: [
-                  _buildNavRow(context, 'รูปกินที่ร้าน', null, subtitle: 'เพิ่มรูป'),
-                ],
-              ),
-              const SizedBox(height: 8),
-
               // ─── IDs ───────────────────────────────────────
               _buildSection(
                 children: [
-                  _buildCopyRow(context, 'รหัสร้านค้า', profile.restaurantCode ?? '-'),
-                  const Divider(height: 24, color: Color(0xFFF0F0F0)),
                   _buildCopyRow(context, 'เลขประจำตัวผู้เสียภาษี', profile.taxId ?? '-'),
-                  const Divider(height: 24, color: Color(0xFFF0F0F0)),
-                  _buildOtpRow(context),
                 ],
               ),
               SizedBox(height: 32 + MediaQuery.of(context).viewPadding.bottom),
@@ -178,12 +158,6 @@ class StoreDetailsScreen extends ConsumerWidget {
                   fontWeight: FontWeight.bold,
                 ),
               ),
-              if (profile.branch.isNotEmpty)
-                Text(profile.branch,
-                    style: AppTypography.body3.copyWith(color: const Color(0xFF888888))),
-              Text(profile.platform,
-                  style: AppTypography.body3
-                      .copyWith(color: const Color(0xFFE5002B), fontWeight: FontWeight.w500)),
             ],
           ),
         ],
@@ -295,30 +269,6 @@ class StoreDetailsScreen extends ConsumerWidget {
             );
           },
           child: const Icon(Icons.copy_outlined, size: 18, color: Color(0xFFE5002B)),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildOtpRow(BuildContext context) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('OTP', style: AppTypography.body3.copyWith(color: const Color(0xFF888888))),
-            const SizedBox(height: 2),
-            Text('••••••',
-                style: AppTypography.body2.copyWith(color: const Color(0xFF333333))),
-          ],
-        ),
-        TextButton(
-          onPressed: () {},
-          child: Text(
-            'สร้างรหัส OTP',
-            style: AppTypography.label3.copyWith(color: const Color(0xFFE5002B)),
-          ),
         ),
       ],
     );

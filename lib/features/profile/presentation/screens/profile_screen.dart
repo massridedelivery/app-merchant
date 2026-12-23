@@ -10,7 +10,7 @@ import 'package:merchant_app/features/auth/providers/auth_provider.dart';
 import 'package:merchant_app/features/restaurant/providers/restaurant_provider.dart';
 import 'package:merchant_app/features/finance/presentation/screens/bank_account_screen.dart';
 import 'package:merchant_app/features/finance/presentation/screens/withdraw_screen.dart';
-import 'package:merchant_app/features/restaurant/presentation/screens/closing_hours_screen.dart';
+import 'package:merchant_app/features/restaurant/presentation/screens/opening_hours_screen.dart';
 import 'package:merchant_app/features/restaurant/presentation/screens/kyc_documents_screen.dart';
 import 'package:merchant_app/features/restaurant/presentation/screens/store_details_screen.dart';
 import 'package:merchant_app/core/assets/app_icons.dart';
@@ -191,11 +191,11 @@ class ProfileScreen extends ConsumerWidget {
                       _buildMenuCard(
                         icon: AppIcons.clockLine,
                         title: 'เวลาเปิด-ปิด',
-                        subtitle: 'วันหยุดพิเศษและเวลาจัดส่ง',
+                        subtitle: 'เวลาที่ร้านรับออเดอร์ในแต่ละวัน',
                         onTap: () => Navigator.push(
                           context,
                           MaterialPageRoute(
-                            builder: (_) => const ClosingHoursScreen(),
+                            builder: (_) => const OpeningHoursScreen(),
                           ),
                         ),
                       ),

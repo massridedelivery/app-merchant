@@ -1,11 +1,14 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:merchant_app/core/assets/app_icons.dart';
+import 'package:merchant_app/core/config/legal_urls.dart';
 import 'package:merchant_app/core/errors/app_failure.dart';
-import 'package:merchant_app/core/services/google_places_service.dart';
+import 'package:merchant_app/core/services/places_service.dart';
 import 'package:merchant_app/core/theme/app_colors.dart';
 import 'package:merchant_app/core/theme/app_typography.dart';
 import 'package:merchant_app/core/widgets/app_icon.dart';
+import 'package:merchant_app/features/auth/presentation/widgets/auth_step_indicator.dart';
 import 'package:merchant_app/features/restaurant/models/restaurant_profile.dart';
 import 'package:merchant_app/features/restaurant/presentation/screens/location_picker_screen.dart';
 import 'package:merchant_app/features/restaurant/providers/restaurant_provider.dart';
@@ -45,6 +48,16 @@ class _StoreOnboardingScreenState
   late double? _selectedLng =
       widget.profile.hasLocation ? widget.profile.lng : null;
   bool _isLoading = false;
+  bool _accepted = false;
+
+  late final _legalTaps = {
+    for (final url in [
+      LegalUrls.merchantTerms,
+      LegalUrls.terms,
+      LegalUrls.privacy,
+    ])
+      url: TapGestureRecognizer()..onTap = () => openLegalUrl(context, url),
+  };
 
   bool get _hasLocation => _selectedLat != null && _selectedLng != null;
 
@@ -52,6 +65,9 @@ class _StoreOnboardingScreenState
   void dispose() {
     _nameController.dispose();
     _addressController.dispose();
+    for (final tap in _legalTaps.values) {
+      tap.dispose();
+    }
     super.dispose();
   }
 
@@ -87,6 +103,15 @@ class _StoreOnboardingScreenState
       return;
     }
     if (!formOk) return;
+    if (!_accepted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('กรุณายอมรับเงื่อนไขก่อนเริ่มใช้งาน'),
+          backgroundColor: AppColors.error,
+        ),
+      );
+      return;
+    }
     setState(() => _isLoading = true);
     try {
       await ref.read(restaurantProfileProvider.notifier).updateProfile(
@@ -131,7 +156,8 @@ class _StoreOnboardingScreenState
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const SizedBox(height: 16),
+                const AuthStepIndicator(currentStep: 3),
+                const SizedBox(height: 24),
                 Center(
                   child: Container(
                     padding: const EdgeInsets.all(20),
@@ -261,7 +287,9 @@ class _StoreOnboardingScreenState
                     ),
                   ),
                 ),
-                const SizedBox(height: 32),
+                const SizedBox(height: 16),
+                _acceptance(),
+                const SizedBox(height: 24),
 
                 SizedBox(
                   width: double.infinity,
@@ -294,6 +322,39 @@ class _StoreOnboardingScreenState
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _acceptance() {
+    TextSpan link(String text, String url) => TextSpan(
+          text: text,
+          recognizer: _legalTaps[url],
+          style: const TextStyle(
+            color: AppColors.primary,
+            fontWeight: FontWeight.bold,
+            decoration: TextDecoration.underline,
+          ),
+        );
+    return CheckboxListTile(
+      value: _accepted,
+      onChanged: _isLoading
+          ? null
+          : (value) => setState(() => _accepted = value ?? false),
+      controlAffinity: ListTileControlAffinity.leading,
+      contentPadding: EdgeInsets.zero,
+      activeColor: AppColors.primary,
+      title: Text.rich(
+        TextSpan(children: [
+          const TextSpan(text: 'ฉันยอมรับ '),
+          link('เงื่อนไขร้านค้า', LegalUrls.merchantTerms),
+          const TextSpan(text: ', '),
+          link('ข้อตกลงการใช้งาน', LegalUrls.terms),
+          const TextSpan(text: ' และ '),
+          link('นโยบายความเป็นส่วนตัว', LegalUrls.privacy),
+        ]),
+        style: AppTypography.body3
+            .copyWith(color: AppColors.semanticGrayNeutralFgHigh, height: 1.5),
       ),
     );
   }

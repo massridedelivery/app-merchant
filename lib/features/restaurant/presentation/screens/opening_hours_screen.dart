@@ -47,6 +47,7 @@ class _OpeningHoursScreenState extends ConsumerState<OpeningHoursScreen> {
 
   String _timezone = 'Asia/Bangkok';
   bool _isLoading = true;
+  bool _loadFailed = false;
 
   @override
   void initState() {
@@ -63,20 +64,27 @@ class _OpeningHoursScreenState extends ConsumerState<OpeningHoursScreen> {
         if (local.isEmpty) continue;
         final s = local.first;
         s.isOpen = !d.isClosed;
-        s.openTime = _snap(d.openTime);
-        s.closeTime = _snap(d.closeTime);
+        s.openTime = d.openTime;
+        s.closeTime = d.closeTime;
         // BE has no 24h flag; open == close is our 24h convention.
         s.is24hr = !d.isClosed && d.openTime == d.closeTime;
       }
     } catch (_) {
-      // fall back to the defaults already in _schedule
+      // The defaults in _schedule are not this shop's hours; saving them would
+      // overwrite the real ones.
+      _loadFailed = true;
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
   }
 
-  /// Times must be one of the dropdown options, or DropdownButton asserts.
-  String _snap(String t) => _timeOptions.contains(t) ? t : '10:00';
+  void _retry() {
+    setState(() {
+      _isLoading = true;
+      _loadFailed = false;
+    });
+    _loadHours();
+  }
 
   static const _timeOptions = [
     '00:00', '00:30', '01:00', '01:30', '02:00', '02:30', '03:00', '03:30',
@@ -99,7 +107,7 @@ class _OpeningHoursScreenState extends ConsumerState<OpeningHoursScreen> {
         surfaceTintColor: Colors.transparent,
         leading: const BackButton(color: Color(0xFF333333)),
         title: Text(
-          'แก้ไขเวลาจัดส่ง',
+          'เวลาเปิด-ปิดร้าน',
           style: AppTypography.heading5.copyWith(
             color: const Color(0xFF111111),
             fontWeight: FontWeight.bold,
@@ -111,6 +119,17 @@ class _OpeningHoursScreenState extends ConsumerState<OpeningHoursScreen> {
           Expanded(
             child: _isLoading
                 ? const Center(child: MassLoadingM(size: 72))
+                : _loadFailed
+                ? Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text('โหลดเวลาเปิด-ปิดไม่สำเร็จ'),
+                        TextButton(
+                            onPressed: _retry, child: const Text('ลองใหม่')),
+                      ],
+                    ),
+                  )
                 : ListView(
                     padding: const EdgeInsets.symmetric(vertical: 8),
                     children:
@@ -118,7 +137,7 @@ class _OpeningHoursScreenState extends ConsumerState<OpeningHoursScreen> {
                   ),
           ),
           // ─── Save Button ──────────────────────────────
-          Container(
+          if (!_isLoading && !_loadFailed) Container(
             color: Colors.white,
             padding: EdgeInsets.fromLTRB(
                 16, 12, 16, 32 + MediaQuery.of(context).viewPadding.bottom),
@@ -220,15 +239,6 @@ class _OpeningHoursScreenState extends ConsumerState<OpeningHoursScreen> {
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
-              // Add hour slot
-              GestureDetector(
-                onTap: () {},
-                child: Text(
-                  '+ เพิ่มช่วงเวลาอื่น',
-                  style: AppTypography.label3.copyWith(color: const Color(0xFF0066CC)),
-                ),
-              ),
             ],
           ],
         ],
@@ -259,7 +269,8 @@ class _OpeningHoursScreenState extends ConsumerState<OpeningHoursScreen> {
             underline: const SizedBox.shrink(),
             icon: const AppIcon(AppIcons.chevronDownLine, size: 18, color: Color(0xFF666666)),
             style: AppTypography.body2.copyWith(color: const Color(0xFF222222)),
-            items: _timeOptions.map((t) => DropdownMenuItem(value: t, child: Text(t))).toList(),
+            // The shop's own time is listed too: it may be off the half hour.
+            items: ({..._timeOptions, value}.toList()..sort()).map((t) => DropdownMenuItem(value: t, child: Text(t))).toList(),
             onChanged: onChanged,
           ),
         ),

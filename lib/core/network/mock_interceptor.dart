@@ -133,8 +133,6 @@ class MockInterceptor extends Interceptor {
           'description': 'ร้านอาหารเหนือแท้ รสชาติต้นตำรับ',
           'cuisine_type': 'Northern Thai',
           'address': 'โครงการเวิร์ฟ พระราม 5',
-          'branch': '- พระราม 5',
-          'platform': 'GrabFood',
           'lat': 13.7563,
           'lng': 100.5018,
           'logo_url': 'https://images.unsplash.com/photo-1514933651103-005eec06c04b?w=200&q=80',
@@ -148,18 +146,13 @@ class MockInterceptor extends Interceptor {
           'is_sponsored': false,
           'bank_code': 'SCB',
           'bank_account_number': '***-*-*****-*',
-          'restaurant_code': '3-C633AYDWR3T1V2',
           'tax_id': '1510100184948',
           'phone': '0649426362',
           'email': 'may_7781@hotmail.com',
           'manager_name': 'เมย์ ใจดี',
           'manager_phone': '0649426362',
           'manager_email': 'may_7781@hotmail.com',
-          'paused_until': '23:59, 31 ธ.ค.',
           'created_at': '2024-01-01T00:00:00Z',
-          'today_orders': 0,
-          'today_revenue': 0.0,
-          'preparing_count': 0,
         },
         statusCode: 200,
       ));
@@ -183,6 +176,46 @@ class MockInterceptor extends Interceptor {
       ));
     }
 
+    // ─── PLACE SEARCH ───────────────────────────────────────
+    if (path.contains('/api/places/')) {
+      const place = {
+        'place_id': 'ChIJIeWu482e4jARYymvLJqTQ58',
+        'name': 'สยามพารากอน',
+        'address': '991 ถ. พระรามที่ 1 แขวงปทุมวัน เขตปทุมวัน กรุงเทพมหานคร 10330',
+        'lat': 13.7461302,
+        'lng': 100.5347792,
+      };
+      return _serve(options, handler, Response(
+        requestOptions: options,
+        data: path.endsWith('/details')
+            ? place
+            : {
+                'predictions': [
+                  {
+                    'place_id': place['place_id'],
+                    'description': 'สยามพารากอน ถนนพระรามที่ 1 กรุงเทพมหานคร',
+                    'main_text': 'สยามพารากอน',
+                    'secondary_text': 'ถนนพระรามที่ 1 กรุงเทพมหานคร',
+                  },
+                ],
+              },
+        statusCode: 200,
+      ));
+    }
+
+    // ─── SUPPORT CONTACT ────────────────────────────────────
+    if (path.endsWith('/api/config/support')) {
+      return _serve(options, handler, Response(
+        requestOptions: options,
+        data: {
+          'support_phone': '065-6924555',
+          'support_tickets_enabled': false,
+          'support_chat_enabled': false,
+        },
+        statusCode: 200,
+      ));
+    }
+
     // ─── STORE HOURS ────────────────────────────────────────
     if (path.contains('/restaurant/hours')) {
       if (method == 'PUT') {
@@ -195,25 +228,16 @@ class MockInterceptor extends Interceptor {
       return _serve(options, handler, Response(
         requestOptions: options,
         data: {
-          'special_closures': [
-            {
-              'id': 'CAS-100020539816',
-              'reason': 'ปิดร้านยกเลิกสัญญา',
-              'status': 'PAUSED',
-              'start_date': '2025-04-26',
-              'end_date': '2099-04-26',
-              'is_all_day': true,
-            }
+          'timezone': 'Asia/Bangkok',
+          'days': [
+            for (var day = 0; day < 7; day++)
+              {
+                'day_of_week': day,
+                'open_time': '10:00',
+                'close_time': '18:00',
+                'is_closed': day == 0,
+              },
           ],
-          'delivery_hours': [
-            {'day': 'MON', 'day_th': 'จันทร์', 'is_open': true, 'is_24hr': false, 'slots': [{'open': '10:00', 'close': '18:00'}]},
-            {'day': 'TUE', 'day_th': 'อังคาร', 'is_open': true, 'is_24hr': false, 'slots': [{'open': '10:00', 'close': '18:00'}]},
-            {'day': 'WED', 'day_th': 'พุธ', 'is_open': true, 'is_24hr': false, 'slots': [{'open': '10:00', 'close': '18:00'}]},
-            {'day': 'THU', 'day_th': 'พฤหัส', 'is_open': true, 'is_24hr': false, 'slots': [{'open': '10:00', 'close': '18:00'}]},
-            {'day': 'FRI', 'day_th': 'ศุกร์', 'is_open': false, 'is_24hr': false, 'slots': []},
-            {'day': 'SAT', 'day_th': 'เสาร์', 'is_open': false, 'is_24hr': false, 'slots': []},
-            {'day': 'SUN', 'day_th': 'อาทิตย์', 'is_open': false, 'is_24hr': false, 'slots': []},
-          ]
         },
         statusCode: 200,
       ));
@@ -479,7 +503,21 @@ class MockInterceptor extends Interceptor {
     if (path.contains('/restaurant/finance/earnings')) {
       return _serve(options, handler, Response(
         requestOptions: options,
-        data: {'balance': 0.0, 'pending': 0.0, 'transactions': []},
+        data: {
+          for (final (period, orders) in [
+            ('today', 6),
+            ('this_week', 30),
+            ('this_month', 120),
+            ('this_year', 900),
+          ])
+            period: {
+              'gross_food': 150.0 * orders,
+              'commission': 37.5 * orders,
+              'withholding_tax': 0.0,
+              'net_earnings': 112.5 * orders,
+              'orders': orders,
+            },
+        },
         statusCode: 200,
       ));
     }

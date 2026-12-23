@@ -1,9 +1,13 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:merchant_app/core/network/api_client.dart';
 import 'package:merchant_app/core/services/socket_service.dart';
 import 'package:merchant_app/features/ads/presentation/screens/ads_screen.dart';
+import 'package:merchant_app/features/auth/presentation/screens/auth_phone_screen.dart';
+import 'package:merchant_app/features/home/presentation/screens/dashboard_screen.dart';
+import 'package:merchant_app/features/orders/providers/order_provider.dart';
 import 'package:merchant_app/features/finance/presentation/screens/bank_account_screen.dart';
 import 'package:merchant_app/features/home/presentation/screens/main_screen.dart';
 import 'package:merchant_app/features/menu/presentation/screens/menu_screen.dart';
@@ -98,8 +102,8 @@ void main() {
       await openApp(tester, signedIn: true);
       await tapText(tester, 'บัญชี');
       for (final (card, content) in [
-        ('ร้าน', 'รหัสร้านค้า'),
-        ('เวลาเปิด-ปิด', 'วันและเวลาพิเศษ'),
+        ('ร้าน', 'เลขประจำตัวผู้เสียภาษี'),
+        ('เวลาเปิด-ปิด', 'จันทร์'),
         ('เอกสารยืนยันตัวตน', 'อัปโหลด'),
         ('บัญชีธนาคาร', 'บัญชีรับเงิน'),
         ('แจ้งถอนเงิน', 'ถอนทั้งหมด'),
@@ -178,6 +182,150 @@ void main() {
     await tapText(tester, 'บันทึก');
     final body = api.bodies('PUT', '/restaurant/hours').single as Map;
     expect(body.values.whereType<List>().single, hasLength(7));
+    await close(tester);
+  });
+
+  group('opening hours', () {
+    /// The shop closes at 23:59, a time the half-hour list does not have.
+    void serveHours({required bool fail}) {
+      api.dio.interceptors.insert(1, InterceptorsWrapper(
+        onRequest: (options, handler) {
+          if (options.method != 'GET' ||
+              !options.path.endsWith('/restaurant/hours')) {
+            return handler.next(options);
+          }
+          if (fail) {
+            return handler.reject(DioException(requestOptions: options));
+          }
+          handler.resolve(Response(requestOptions: options, statusCode: 200, data: {
+            'timezone': 'Asia/Bangkok',
+            'days': [
+              for (var d = 0; d < 7; d++)
+                {
+                  'day_of_week': d,
+                  'open_time': '08:15',
+                  'close_time': '23:59',
+                  'is_closed': false,
+                },
+            ],
+          }));
+        },
+      ));
+    }
+
+    testWidgets('a time off the half hour is saved as it was', (tester) async {
+      serveHours(fail: false);
+      await open(tester, const OpeningHoursScreen());
+      await tapText(tester, 'บันทึก');
+      final body = api.bodies('PUT', '/restaurant/hours').single as Map;
+      expect((body['days'] as List).first, containsPair('open_time', '08:15'));
+      expect((body['days'] as List).first, containsPair('close_time', '23:59'));
+      await close(tester);
+    });
+
+    testWidgets('hours that did not load cannot be saved over', (tester) async {
+      serveHours(fail: true);
+      await open(tester, const OpeningHoursScreen());
+      expect(find.text('ลองใหม่'), findsOneWidget);
+      expect(find.text('จันทร์'), findsNothing);
+      expect(find.text('บันทึก'), findsNothing);
+      await close(tester);
+    });
+  });
+
+  testWidgets('a forgotten password leads to signing in with a code',
+      (tester) async {
+    await openApp(tester, signedIn: false);
+    await tapText(tester, 'เข้าสู่ระบบ');
+    await tapText(tester, 'เข้าสู่ระบบด้วยอีเมล');
+    await tapText(tester, 'ลืมรหัสผ่าน?');
+    expect(find.textContaining('065-6924555'), findsOneWidget);
+    await tapText(tester, 'เข้าสู่ระบบด้วยรหัส OTP');
+    expect(find.text('รับรหัส OTP'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('sign-up says it has three steps', (tester) async {
+    await open(tester, const AuthPhoneScreen(flow: 'register'));
+    expect(find.text('ขั้นตอนที่ 1 จาก 3'), findsOneWidget);
+    await close(tester);
+  });
+
+  group('the sales of today on the home screen', () {
+    void serveEarnings({bool fail = false}) {
+      api.dio.interceptors.insert(1, InterceptorsWrapper(
+        onRequest: (options, handler) {
+          if (!options.path.endsWith('/restaurant/finance/earnings')) {
+            return handler.next(options);
+          }
+          if (fail) {
+            return handler.reject(DioException(requestOptions: options));
+          }
+          handler.resolve(Response(requestOptions: options, statusCode: 200, data: {
+            'today': {'gross_food': 1234.0, 'net_earnings': 900.0, 'orders': 17},
+          }));
+        },
+      ));
+    }
+
+    testWidgets('come from the earnings, not the profile', (tester) async {
+      serveEarnings();
+      await openApp(tester, signedIn: true);
+      expect(find.text('1234'), findsOneWidget);
+      expect(find.text('17 รายการ'), findsOneWidget);
+      await close(tester);
+    });
+
+    testWidgets('are read again when an order ends', (tester) async {
+      await openApp(tester, signedIn: true);
+      final orders = ProviderScope.containerOf(
+              tester.element(find.byType(DashboardScreen)))
+          .read(orderProvider.notifier);
+      int reads() => api.bodies('GET', '/restaurant/finance/earnings').length;
+      final before = reads();
+      orders.handleSocketEvent({
+        'type': 'new_food_order',
+        'order': {'id': 'o-new', 'status': 'PREPARING'},
+      });
+      await settle(tester);
+      expect(reads(), before);
+      orders.handleSocketEvent({
+        'type': 'order_delivered',
+        'order_id': 'o-new',
+        'status': 'DELIVERED',
+      });
+      await settle(tester);
+      expect(reads(), before + 1);
+      await close(tester);
+    });
+
+    testWidgets('are not shown as zero when they did not load', (tester) async {
+      serveEarnings(fail: true);
+      await openApp(tester, signedIn: true);
+      expect(find.text('0'), findsNothing);
+      expect(find.text('-'), findsOneWidget);
+      await close(tester);
+    });
+  });
+
+  testWidgets('nothing on screen is made up or does nothing', (tester) async {
+    await openApp(tester, signedIn: true);
+    expect(find.text('สำหรับคุณโดยเฉพาะ', skipOffstage: false), findsNothing);
+    expect(find.text('9'), findsNothing); // a count of notifications
+    await tapText(tester, 'การเงิน');
+    expect(find.byIcon(Icons.qr_code_scanner_rounded), findsNothing);
+    await tapText(tester, 'บัญชี');
+    await tapText(tester, 'ร้าน');
+    expect(find.text('เลขประจำตัวผู้เสียภาษี'), findsOneWidget);
+    for (final gone in [
+      'GrabFood',
+      'รหัสร้านค้า',
+      'สร้างรหัส OTP',
+      'รูปกินที่ร้าน',
+      'ประเภทอาหารและการรับรอง',
+    ]) {
+      expect(find.text(gone, skipOffstage: false), findsNothing, reason: gone);
+    }
     await close(tester);
   });
 

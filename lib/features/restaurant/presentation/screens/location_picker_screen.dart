@@ -1,27 +1,30 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
-import 'package:merchant_app/core/config/google_config.dart';
-import 'package:merchant_app/core/services/google_places_service.dart';
+import 'package:merchant_app/core/services/places_service.dart';
 import 'package:merchant_app/core/theme/app_colors.dart';
 import 'package:merchant_app/core/theme/app_typography.dart';
 
 /// Full-screen picker: move the map under the centre pin, or search a place by
 /// name, then confirm. Pops a [PlaceResult] (lat/lng + address) on success.
-class LocationPickerScreen extends StatefulWidget {
+class LocationPickerScreen extends ConsumerStatefulWidget {
   const LocationPickerScreen({super.key, this.initialLat, this.initialLng});
 
   final double? initialLat;
   final double? initialLng;
 
   @override
-  State<LocationPickerScreen> createState() => _LocationPickerScreenState();
+  ConsumerState<LocationPickerScreen> createState() => _LocationPickerScreenState();
 }
 
-class _LocationPickerScreenState extends State<LocationPickerScreen> {
-  final _places = GooglePlacesService();
+class _LocationPickerScreenState extends ConsumerState<LocationPickerScreen> {
+  /// Central Bangkok, for a shop with no position yet.
+  static const _bangkok = LatLng(13.7563, 100.5018);
+
+  PlacesService get _places => ref.read(placesServiceProvider);
   final _searchController = TextEditingController();
   final _sessionToken =
       'sess_${DateTime.now().microsecondsSinceEpoch}'; // groups billing
@@ -39,8 +42,8 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
   void initState() {
     super.initState();
     _center = LatLng(
-      widget.initialLat ?? GoogleConfig.defaultLat,
-      widget.initialLng ?? GoogleConfig.defaultLng,
+      widget.initialLat ?? _bangkok.latitude,
+      widget.initialLng ?? _bangkok.longitude,
     );
     _resolveAddress();
   }
@@ -100,7 +103,7 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
         setState(() => _predictions = const []);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('ค้นหาสถานที่ไม่สำเร็จ: $e'),
+            content: Text('ค้นหาสถานที่ไม่สำเร็จ ลองใหม่ หรือเลื่อนแผนที่หาเอง'),
             backgroundColor: AppColors.error,
           ),
         );
@@ -129,7 +132,7 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('ดึงข้อมูลสถานที่ไม่สำเร็จ: $e'),
+            content: Text('เปิดสถานที่นี้ไม่สำเร็จ ลองใหม่ หรือเลื่อนแผนที่หาเอง'),
             backgroundColor: AppColors.error,
           ),
         );
