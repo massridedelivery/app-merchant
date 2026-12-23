@@ -29,6 +29,9 @@ class _OrderOpsSheetState extends ConsumerState<OrderOpsSheet> {
   int get _eta => widget.order.originalEtaMin + _adjustment;
 
   Future<void> _save() async {
+    final cancels = widget.order.allOutOfStock(_oos);
+    if (cancels && !await _confirmCancel()) return;
+    if (!mounted) return;
     setState(() => _isLoading = true);
     try {
       await ref.read(orderProvider.notifier).updateOps(
@@ -38,8 +41,8 @@ class _OrderOpsSheetState extends ConsumerState<OrderOpsSheet> {
           );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('อัปเดตออเดอร์แล้ว'),
+        SnackBar(
+          content: Text(cancels ? 'ยกเลิกออเดอร์แล้ว' : 'อัปเดตออเดอร์แล้ว'),
           backgroundColor: AppColors.success,
         ),
       );
@@ -54,6 +57,34 @@ class _OrderOpsSheetState extends ConsumerState<OrderOpsSheet> {
         ),
       );
     }
+  }
+
+  /// With nothing left to make, the backend cancels the whole order.
+  Future<bool> _confirmCancel() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: Colors.white,
+        content: Text(
+          'อาหารทุกรายการหมด ออเดอร์นี้จะถูกยกเลิก',
+          style: AppTypography.body1
+              .copyWith(color: AppColors.semanticGrayNeutralFgHigh),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('กลับไปแก้ไข'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: TextButton.styleFrom(
+                foregroundColor: AppColors.semanticErrorFgHigh),
+            child: const Text('ยกเลิกออเดอร์'),
+          ),
+        ],
+      ),
+    );
+    return confirmed ?? false;
   }
 
   @override

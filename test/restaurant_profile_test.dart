@@ -102,6 +102,14 @@ void main() {
       expect(profile.minOrderAmount, 150.0);
     });
 
+    // The backend sends `is_open` and no `status`.
+    test('is_open alone says whether the shop is open', () {
+      RestaurantStatus read(bool open) =>
+          RestaurantProfile.fromJson({'is_open': open}).status;
+      expect(read(true), RestaurantStatus.open);
+      expect(read(false), RestaurantStatus.paused);
+    });
+
     test('min_order_amount survives arriving as an int', () {
       expect(
         RestaurantProfile.fromJson(const {'min_order_amount': 150})

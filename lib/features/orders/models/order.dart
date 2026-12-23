@@ -1,3 +1,5 @@
+import 'package:merchant_app/features/orders/models/order_ending.dart';
+
 /// Order statuses, matching the status-flow appendix of the API guide:
 ///
 /// ```
@@ -33,6 +35,9 @@ class OrderStatus {
     preparing,
   ];
 
+  /// The restaurant is making the food.
+  static const List<String> cooking = [restaurantAccepted, preparing];
+
   /// Handed over to a driver.
   static const List<String> withDriver = [driverAssigned, driverPickedUp];
 
@@ -44,6 +49,22 @@ class OrderStatus {
     failedDispatch,
     failedDelivery,
     externallyDispatched,
+  ];
+
+  /// Finished, but `GET /orders/history` does not return them: they stay on
+  /// `/orders/pending` and have to be asked for there.
+  static const List<String> outsideHistory = [
+    failedDispatch,
+    failedDelivery,
+    externallyDispatched,
+  ];
+
+  /// Over without the customer getting the food.
+  static const List<String> notDelivered = [
+    restaurantRejected,
+    cancelled,
+    failedDispatch,
+    failedDelivery,
   ];
 }
 
@@ -194,6 +215,23 @@ class Order {
   final DriverInfo? driverInfo;
   final String? deliveredAt;
 
+  /// When the restaurant took the order.
+  final DateTime? acceptedAt;
+
+  /// Until when a PLACED order can be accepted or refused; past it the backend
+  /// closes the order. Null when the limit is switched off.
+  final DateTime? acceptBy;
+
+  /// Who ended an undelivered order, why (a code), and in their own words.
+  /// Any of them can be missing — see [endingText].
+  final String? cancelledBy;
+  final String? cancelReason;
+  final String? cancelNote;
+
+  /// The rider gave the order back and another is being found. Only a socket
+  /// frame says so, so this is kept by the app, not read from the server.
+  final bool findingNewDriver;
+
   // Deliberately not modelled — no screen consumes them and they would be
   // noise: polyline, trace_id, batch_id/batch_sequence, batched_eta_min,
   // delay_queue_until, restaurant_* (our own data), delivery_lat/lng,
@@ -224,6 +262,12 @@ class Order {
     this.driverId,
     this.driverInfo,
     this.deliveredAt,
+    this.acceptedAt,
+    this.acceptBy,
+    this.cancelledBy,
+    this.cancelReason,
+    this.cancelNote,
+    this.findingNewDriver = false,
   });
 
   factory Order.fromJson(Map<String, dynamic> json) {
@@ -236,7 +280,8 @@ class Order {
       deliveryFee: (json['delivery_fee'] ?? 0.0).toDouble(),
       deliveryAddress: json['delivery_address'] ?? '',
       paymentMethod: json['payment_method'] ?? 'cash',
-      originalEtaMin: json['original_eta_min'] ?? 30,
+      // `*float64` server-side: a fractional value arrives as a double.
+      originalEtaMin: (json['original_eta_min'] as num?)?.round() ?? 30,
       placedAt: json['placed_at'] ?? '',
       items: (json['items'] as List? ?? []).map((i) => OrderItem.fromJson(i as Map<String, dynamic>)).toList(),
       prepTimeAdjustmentMin: json['prep_time_adjustment_min'] ?? 0,
@@ -253,6 +298,11 @@ class Order {
           ? DriverInfo.fromJson(json['driver_info'] as Map<String, dynamic>)
           : null,
       deliveredAt: json['delivered_at'],
+      acceptedAt: DateTime.tryParse(json['accepted_at'] ?? ''),
+      acceptBy: DateTime.tryParse(json['accept_by'] ?? ''),
+      cancelledBy: json['cancelled_by'],
+      cancelReason: json['cancel_reason'],
+      cancelNote: json['cancel_note'],
     );
   }
 
@@ -270,6 +320,9 @@ class Order {
     String? status,
     int? prepTimeAdjustmentMin,
     List<String>? oosItemIds,
+    String? cancelledBy,
+    String? cancelReason,
+    String? cancelNote,
   }) {
     return Order(
       id: id,
@@ -295,8 +348,68 @@ class Order {
       driverId: driverId,
       driverInfo: driverInfo,
       deliveredAt: deliveredAt,
+      acceptedAt: acceptedAt,
+      acceptBy: acceptBy,
+      cancelledBy: cancelledBy ?? this.cancelledBy,
+      cancelReason: cancelReason ?? this.cancelReason,
+      cancelNote: cancelNote ?? this.cancelNote,
+      findingNewDriver: findingNewDriver,
     );
   }
+
+  /// The same order in the hands of [driverId], or of nobody. The details of a
+  /// previous rider go: they come with the next read of the list.
+  Order withDriver(String? driverId, {bool findingNewDriver = false}) {
+    return Order(
+      id: id,
+      customerId: customerId,
+      status: status,
+      totalAmount: totalAmount,
+      foodTotal: foodTotal,
+      deliveryFee: deliveryFee,
+      deliveryAddress: deliveryAddress,
+      paymentMethod: paymentMethod,
+      originalEtaMin: originalEtaMin,
+      placedAt: placedAt,
+      items: items,
+      prepTimeAdjustmentMin: prepTimeAdjustmentMin,
+      oosItemIds: oosItemIds,
+      customerName: customerName,
+      customerPhone: customerPhone,
+      deliveryNotes: deliveryNotes,
+      paymentStatus: paymentStatus,
+      tier: tier,
+      promoDiscount: promoDiscount,
+      platformCommission: platformCommission,
+      driverId: driverId,
+      driverInfo:
+          driverId != null && driverId == this.driverId ? driverInfo : null,
+      deliveredAt: deliveredAt,
+      acceptedAt: acceptedAt,
+      acceptBy: acceptBy,
+      cancelledBy: cancelledBy,
+      cancelReason: cancelReason,
+      cancelNote: cancelNote,
+      findingNewDriver: findingNewDriver,
+    );
+  }
+
+  /// Whether flagging [itemIds] leaves nothing to make. The backend cancels the
+  /// whole order then.
+  bool allOutOfStock(Iterable<String> itemIds) =>
+      items.isNotEmpty && items.every((i) => itemIds.contains(i.id));
+
+  /// [placedAt] as a time; an unreadable one sorts as the oldest.
+  DateTime get placedTime =>
+      DateTime.tryParse(placedAt) ?? DateTime.fromMillisecondsSinceEpoch(0);
+
+  bool get hasDriver => driverId != null && driverId!.isNotEmpty;
+
+  /// Who ended this order and why, or null when nothing beyond the status is
+  /// known (or it did not end undelivered).
+  String? get endingText => OrderStatus.notDelivered.contains(status)
+      ? orderEndingText(by: cancelledBy, reason: cancelReason)
+      : null;
 
   /// CASH and CORPORATE are collected on delivery; CARD and PROMPTPAY were
   /// already paid before the order was ever released to the restaurant.
