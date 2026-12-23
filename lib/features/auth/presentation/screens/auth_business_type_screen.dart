@@ -182,10 +182,12 @@ class _AuthBusinessTypeScreenState extends State<AuthBusinessTypeScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          'ช่องทางการติดต่อร่วมกับแอป',
-                          style: AppTypography.label1.copyWith(
-                            fontWeight: FontWeight.bold,
+                        Expanded(
+                          child: Text(
+                            'ช่องทางการติดต่อร่วมกับแอป',
+                            style: AppTypography.label1.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
                         const AppIcon(
