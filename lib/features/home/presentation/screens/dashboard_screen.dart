@@ -3,8 +3,10 @@ import 'package:merchant_app/core/widgets/mass_loading_m.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:merchant_app/core/theme/app_colors.dart';
 import 'package:merchant_app/core/theme/app_typography.dart';
+import 'package:merchant_app/features/finance/providers/finance_provider.dart';
 import 'package:merchant_app/features/home/presentation/widgets/status_bottom_sheet.dart';
 import 'package:merchant_app/features/home/providers/navigation_provider.dart';
+import 'package:merchant_app/features/orders/providers/order_provider.dart';
 import 'package:merchant_app/features/restaurant/models/restaurant_profile.dart';
 import 'package:merchant_app/features/restaurant/providers/restaurant_provider.dart';
 import 'package:merchant_app/core/assets/app_icons.dart';
@@ -17,6 +19,10 @@ class DashboardScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final profileAsync = ref.watch(restaurantProfileProvider);
+    // An order that ends is money earned.
+    ref.listen(orderProvider.select((s) => s.history.length), (_, _) {
+      ref.read(financeEarningsProvider.notifier).fetch();
+    });
 
     return Scaffold(
       backgroundColor: AppColors.semanticGrayNeutralBgWhite,
@@ -28,8 +34,10 @@ class DashboardScreen extends ConsumerWidget {
           error: (e, _) => Center(child: Text('เกิดข้อผิดพลาด: $e')),
           data: (profile) => RefreshIndicator(
             color: AppColors.primary,
-            onRefresh: () =>
-                ref.read(restaurantProfileProvider.notifier).fetchProfile(),
+            onRefresh: () => Future.wait([
+              ref.read(restaurantProfileProvider.notifier).fetchProfile(),
+              ref.read(financeEarningsProvider.notifier).fetch(),
+            ]),
             child: SingleChildScrollView(
               physics: const AlwaysScrollableScrollPhysics(),
               child: Column(
@@ -99,53 +107,13 @@ class DashboardScreen extends ConsumerWidget {
           const SizedBox(width: 12),
           Expanded(
             child: Text(
-              '${profile.name}${profile.branch.isNotEmpty ? ' ${profile.branch}' : ''}',
+              profile.name,
               style: AppTypography.heading6.copyWith(
                 color: AppColors.semanticGrayNeutralFgHigh,
                 fontWeight: FontWeight.w900,
               ),
               overflow: TextOverflow.ellipsis,
             ),
-          ),
-          Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
-                  shape: BoxShape.circle,
-                ),
-                child: const AppIcon(
-                  AppIcons.notification,
-                  size: 24,
-                  color: Color(0xFF475569),
-                ),
-              ),
-              Positioned(
-                right: -2,
-                top: -2,
-                child: Container(
-                  width: 18,
-                  height: 18,
-                  decoration: BoxDecoration(
-                    color: AppColors.primary,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white, width: 2),
-                  ),
-                  child: const Center(
-                    child: Text(
-                      '9',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 9,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
           ),
         ],
       ),
@@ -161,6 +129,8 @@ class DashboardScreen extends ConsumerWidget {
     WidgetRef ref,
     RestaurantProfile profile,
   ) {
+    final today = ref.watch(financeEarningsProvider).valueOrNull?.today;
+    final preparing = ref.watch(orderProvider.select((s) => s.preparingCount));
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 20),
       padding: const EdgeInsets.all(24),
@@ -240,7 +210,7 @@ class DashboardScreen extends ConsumerWidget {
                 ),
                 const SizedBox(width: 4),
                 Text(
-                  profile.todayRevenue.toStringAsFixed(0),
+                  today?.grossFood.toStringAsFixed(0) ?? '-',
                   style: AppTypography.heading1.copyWith(
                     color: Colors.white,
                     fontWeight: FontWeight.w900,
@@ -259,8 +229,8 @@ class DashboardScreen extends ConsumerWidget {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   _heroMetric(
-                    'คำสั่งซื้อวันนี้',
-                    '${profile.todayOrders} รายการ',
+                    'ส่งสำเร็จวันนี้',
+                    '${today?.orders ?? '-'} รายการ',
                   ),
                   Container(
                     width: 1,
@@ -269,7 +239,7 @@ class DashboardScreen extends ConsumerWidget {
                   ),
                   _heroMetric(
                     'กำลังเตรียม',
-                    '${profile.preparingCount} รายการ',
+                    '$preparing รายการ',
                   ),
                 ],
               ),

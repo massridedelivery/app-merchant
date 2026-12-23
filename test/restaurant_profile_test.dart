@@ -44,7 +44,7 @@ class _FakeRestaurantRepository extends RestaurantRepository {
         'phone': '021234567',
         'is_open': true,
         'status': 'OPEN',
-        'today_revenue': 4200.0,
+        'rating': 4.5,
       });
 
   @override
@@ -219,7 +219,7 @@ void main() {
       expect(profile.minOrderAmount, 250);
       // Fields the endpoint never echoes back must survive the edit.
       expect(profile.phone, '021234567');
-      expect(profile.todayRevenue, 4200.0);
+      expect(profile.rating, 4.5);
       expect(profile.status, RestaurantStatus.open);
     });
 

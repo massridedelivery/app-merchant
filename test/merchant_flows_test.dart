@@ -6,6 +6,8 @@ import 'package:merchant_app/core/network/api_client.dart';
 import 'package:merchant_app/core/services/socket_service.dart';
 import 'package:merchant_app/features/ads/presentation/screens/ads_screen.dart';
 import 'package:merchant_app/features/auth/presentation/screens/auth_phone_screen.dart';
+import 'package:merchant_app/features/home/presentation/screens/dashboard_screen.dart';
+import 'package:merchant_app/features/orders/providers/order_provider.dart';
 import 'package:merchant_app/features/finance/presentation/screens/bank_account_screen.dart';
 import 'package:merchant_app/features/home/presentation/screens/main_screen.dart';
 import 'package:merchant_app/features/menu/presentation/screens/menu_screen.dart';
@@ -100,7 +102,7 @@ void main() {
       await openApp(tester, signedIn: true);
       await tapText(tester, 'บัญชี');
       for (final (card, content) in [
-        ('ร้าน', 'รหัสร้านค้า'),
+        ('ร้าน', 'เลขประจำตัวผู้เสียภาษี'),
         ('เวลาเปิด-ปิด', 'จันทร์'),
         ('เอกสารยืนยันตัวตน', 'อัปโหลด'),
         ('บัญชีธนาคาร', 'บัญชีรับเงิน'),
@@ -249,15 +251,75 @@ void main() {
     await close(tester);
   });
 
+  group('the sales of today on the home screen', () {
+    void serveEarnings({bool fail = false}) {
+      api.dio.interceptors.insert(1, InterceptorsWrapper(
+        onRequest: (options, handler) {
+          if (!options.path.endsWith('/restaurant/finance/earnings')) {
+            return handler.next(options);
+          }
+          if (fail) {
+            return handler.reject(DioException(requestOptions: options));
+          }
+          handler.resolve(Response(requestOptions: options, statusCode: 200, data: {
+            'today': {'gross_food': 1234.0, 'net_earnings': 900.0, 'orders': 17},
+          }));
+        },
+      ));
+    }
+
+    testWidgets('come from the earnings, not the profile', (tester) async {
+      serveEarnings();
+      await openApp(tester, signedIn: true);
+      expect(find.text('1234'), findsOneWidget);
+      expect(find.text('17 รายการ'), findsOneWidget);
+      await close(tester);
+    });
+
+    testWidgets('are read again when an order ends', (tester) async {
+      await openApp(tester, signedIn: true);
+      final orders = ProviderScope.containerOf(
+              tester.element(find.byType(DashboardScreen)))
+          .read(orderProvider.notifier);
+      int reads() => api.bodies('GET', '/restaurant/finance/earnings').length;
+      final before = reads();
+      orders.handleSocketEvent({
+        'type': 'new_food_order',
+        'order': {'id': 'o-new', 'status': 'PREPARING'},
+      });
+      await settle(tester);
+      expect(reads(), before);
+      orders.handleSocketEvent({
+        'type': 'order_delivered',
+        'order_id': 'o-new',
+        'status': 'DELIVERED',
+      });
+      await settle(tester);
+      expect(reads(), before + 1);
+      await close(tester);
+    });
+
+    testWidgets('are not shown as zero when they did not load', (tester) async {
+      serveEarnings(fail: true);
+      await openApp(tester, signedIn: true);
+      expect(find.text('0'), findsNothing);
+      expect(find.text('-'), findsOneWidget);
+      await close(tester);
+    });
+  });
+
   testWidgets('nothing on screen is made up or does nothing', (tester) async {
     await openApp(tester, signedIn: true);
     expect(find.text('สำหรับคุณโดยเฉพาะ', skipOffstage: false), findsNothing);
+    expect(find.text('9'), findsNothing); // a count of notifications
     await tapText(tester, 'การเงิน');
     expect(find.byIcon(Icons.qr_code_scanner_rounded), findsNothing);
     await tapText(tester, 'บัญชี');
     await tapText(tester, 'ร้าน');
-    expect(find.text('รหัสร้านค้า'), findsOneWidget);
+    expect(find.text('เลขประจำตัวผู้เสียภาษี'), findsOneWidget);
     for (final gone in [
+      'GrabFood',
+      'รหัสร้านค้า',
       'สร้างรหัส OTP',
       'รูปกินที่ร้าน',
       'ประเภทอาหารและการรับรอง',

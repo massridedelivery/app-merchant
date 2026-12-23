@@ -133,8 +133,6 @@ class MockInterceptor extends Interceptor {
           'description': 'ร้านอาหารเหนือแท้ รสชาติต้นตำรับ',
           'cuisine_type': 'Northern Thai',
           'address': 'โครงการเวิร์ฟ พระราม 5',
-          'branch': '- พระราม 5',
-          'platform': 'GrabFood',
           'lat': 13.7563,
           'lng': 100.5018,
           'logo_url': 'https://images.unsplash.com/photo-1514933651103-005eec06c04b?w=200&q=80',
@@ -148,18 +146,13 @@ class MockInterceptor extends Interceptor {
           'is_sponsored': false,
           'bank_code': 'SCB',
           'bank_account_number': '***-*-*****-*',
-          'restaurant_code': '3-C633AYDWR3T1V2',
           'tax_id': '1510100184948',
           'phone': '0649426362',
           'email': 'may_7781@hotmail.com',
           'manager_name': 'เมย์ ใจดี',
           'manager_phone': '0649426362',
           'manager_email': 'may_7781@hotmail.com',
-          'paused_until': '23:59, 31 ธ.ค.',
           'created_at': '2024-01-01T00:00:00Z',
-          'today_orders': 0,
-          'today_revenue': 0.0,
-          'preparing_count': 0,
         },
         statusCode: 200,
       ));
@@ -510,7 +503,21 @@ class MockInterceptor extends Interceptor {
     if (path.contains('/restaurant/finance/earnings')) {
       return _serve(options, handler, Response(
         requestOptions: options,
-        data: {'balance': 0.0, 'pending': 0.0, 'transactions': []},
+        data: {
+          for (final (period, orders) in [
+            ('today', 6),
+            ('this_week', 30),
+            ('this_month', 120),
+            ('this_year', 900),
+          ])
+            period: {
+              'gross_food': 150.0 * orders,
+              'commission': 37.5 * orders,
+              'withholding_tax': 0.0,
+              'net_earnings': 112.5 * orders,
+              'orders': orders,
+            },
+        },
         statusCode: 200,
       ));
     }

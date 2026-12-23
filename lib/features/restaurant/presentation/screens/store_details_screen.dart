@@ -112,8 +112,6 @@ class StoreDetailsScreen extends ConsumerWidget {
               // ─── IDs ───────────────────────────────────────
               _buildSection(
                 children: [
-                  _buildCopyRow(context, 'รหัสร้านค้า', profile.restaurantCode ?? '-'),
-                  const Divider(height: 24, color: Color(0xFFF0F0F0)),
                   _buildCopyRow(context, 'เลขประจำตัวผู้เสียภาษี', profile.taxId ?? '-'),
                 ],
               ),
@@ -160,12 +158,6 @@ class StoreDetailsScreen extends ConsumerWidget {
                   fontWeight: FontWeight.bold,
                 ),
               ),
-              if (profile.branch.isNotEmpty)
-                Text(profile.branch,
-                    style: AppTypography.body3.copyWith(color: const Color(0xFF888888))),
-              Text(profile.platform,
-                  style: AppTypography.body3
-                      .copyWith(color: const Color(0xFFE5002B), fontWeight: FontWeight.w500)),
             ],
           ),
         ],
