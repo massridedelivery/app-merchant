@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:merchant_app/core/theme/app_colors.dart';
 import 'package:merchant_app/core/theme/app_typography.dart';
+import 'package:merchant_app/core/widgets/mass_logo.dart';
 
 /// Flips to `true` once the splash has been shown for its minimum duration.
 /// The router (see `main.dart`) holds on `/splash` until this is `true`, so the
@@ -87,30 +88,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                   scale: _scale,
                   child: Transform.rotate(
                     angle: -4 * math.pi / 180,
-                    child: Container(
-                      width: 120,
-                      height: 120,
-                      padding: const EdgeInsets.all(22),
-                      decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [AppColors.primaryDark, AppColors.primary],
-                        ),
-                        borderRadius: BorderRadius.circular(30),
-                        boxShadow: [
-                          BoxShadow(
-                            color: AppColors.primary.withValues(alpha: 0.35),
-                            blurRadius: 28,
-                            offset: const Offset(0, 14),
-                          ),
-                        ],
-                      ),
-                      child: Image.asset(
-                        'assets/icon/icon_m_mark.png',
-                        fit: BoxFit.contain,
-                      ),
-                    ),
+                    child: const MassLogoTile(),
                   ),
                 ),
                 const SizedBox(height: 40),

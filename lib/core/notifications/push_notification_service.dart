@@ -114,7 +114,7 @@ class PushNotificationService {
   }
 
   Future<void> _initLocalNotifications() async {
-    const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
+    const androidInit = AndroidInitializationSettings('@drawable/ic_notification');
     // firebase_messaging handles iOS permission prompts, so don't re-request.
     const darwinInit = DarwinInitializationSettings(
       requestAlertPermission: false,
@@ -166,7 +166,7 @@ class PushNotificationService {
           channel.id,
           channel.name,
           channelDescription: channel.description,
-          icon: '@mipmap/ic_launcher',
+          icon: '@drawable/ic_notification',
           importance: isOrder ? Importance.max : Importance.high,
           priority: isOrder ? Priority.max : Priority.high,
           category: isOrder ? AndroidNotificationCategory.call : null,

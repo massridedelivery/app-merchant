@@ -90,11 +90,17 @@ flutter_launcher_icons:
   adaptive_icon_background: "#C0343E"
   adaptive_icon_foreground: "assets/icon/icon_foreground.png"
   web:
-    generate: false
+    generate: true
+    image_path: "assets/icon/icon.png"
+    background_color: "#C0343E"
+    theme_color: "#C0343E"
   windows:
-    generate: false
+    generate: true
+    image_path: "assets/icon/icon.png"
   macos:
-    generate: false
+    generate: true
+    # macOS does not round icons itself, so this one is already shaped.
+    image_path: "macos/Runner/app_icon_source.png"
 
 # The following section is specific to Flutter packages.
 flutter:
